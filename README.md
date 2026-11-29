@@ -5,7 +5,7 @@
 ![PostgreSQL](docs/badges/postgresql.svg)
 ![SQLAlchemy](docs/badges/sqlalchemy.svg)
 
-MarketDesk’s API supports local workspace access today and is designed to support stock market research, investment tracking, portfolio calculations, and LLM-assisted analysis. It does not execute trades. See the [React frontend](https://github.com/CarlCaraan/reactjs-MarketDesk).
+MarketDesk’s local API handles PIN access, Gotrade PDF imports, portfolio summaries, and daily quotes. It does not execute trades. Stock market research and LLM-assisted analysis are planned. See the [React frontend](https://github.com/CarlCaraan/reactjs-MarketDesk).
 
 ## Tech stack
 
@@ -19,6 +19,8 @@ Badge logos from [Simple Icons](https://simpleicons.org/).
 | SQLAlchemy / Psycopg | 2.1.9 / 3.3.9 | Database access and PostgreSQL driver |
 | python-dotenv | 1.2.4 | Local environment configuration |
 | argon2-cffi | 25.1.0 | Argon2id PIN hashing and verification |
+| pdfplumber | 0.11.11 | Extract trade rows from supported Gotrade PDF layouts |
+| urllib.request | Python stdlib | Fetch public quote data without a separate HTTP dependency |
 | unittest / HTTPX2 | stdlib / 2.16.2 | API tests; database integration tests use a disposable PostgreSQL instance |
 | Git / GitHub | 2.56.1 / — | Source control and version tags |
 
@@ -26,7 +28,7 @@ Badge logos from [Simple Icons](https://simpleicons.org/).
 
 ## Architecture and authentication
 
-Feature-based modular monolith: routers and Pydantic schemas handle HTTP, services enforce rules, and repositories run SQL through SQLAlchemy. The first feature is `app/modules/auth/`; shared database setup lives in `app/core/`.
+Feature-based modular monolith: routers and Pydantic schemas handle HTTP, services enforce rules, and SQLAlchemy connects to PostgreSQL. Shared database setup lives in [`app/core/database.py`](app/core/database.py).
 
 | Endpoint | Purpose |
 | --- | --- |
@@ -36,6 +38,11 @@ Feature-based modular monolith: routers and Pydantic schemas handle HTTP, servic
 | `GET /api/v1/auth/session` | Validate the active session |
 | `POST /api/v1/auth/change-pin` | Verify the current PIN, save a new hash, and revoke all sessions (signed-in local browser only) |
 | `POST /api/v1/auth/logout` | Revoke the session |
+| `POST /api/v1/reports/open-folder` | Open the fixed local reports folder in Windows Explorer |
+| `POST /api/v1/reports/preview` | Scan and validate PDFs without saving trades |
+| `POST /api/v1/reports/import` | Re-scan PDFs and save ready trades without duplicates |
+| `GET /api/v1/portfolio` | Return saved trades, share balances, fees, and net cash history |
+| `GET /api/v1/daily-quote/{kind}` | Fetch a daily quote; `kind` is `bible` or `motivation` |
 | `GET /docs` | Interactive OpenAPI documentation |
 
 The owner row lives in `public.users`. The PIN is stored as an Argon2id hash, and PostgreSQL stores the attempt counter and session-token hashes. Five incorrect PIN attempts trigger a five-minute cooldown; a session lasts eight hours. The cookie uses `SameSite=Strict` and `Secure` over HTTPS. This PIN gate is intended for localhost only.
@@ -44,11 +51,11 @@ Use **Settings → Change PIN** to change an existing PIN. Wrong current PINs sh
 
 ### Reading the Python backend
 
-Start in `app/main.py`: `include_router(...)` attaches each feature to the FastAPI app. For Change PIN, follow `auth/router.py` (HTTP and cookie) → `auth/schemas.py` (validate JSON shape) → `auth/service.py` (verify PIN and manage the transaction) → `auth/repository.py` (PostgreSQL queries). `app/core/database.py` provides the shared engine. For reports, `reports/preview.py` reads and validates PDFs; `portfolio/service.py` saves validated trades and computes the dashboard data.
+Start in [`app/main.py`](app/main.py): `include_router(...)` attaches each feature to the FastAPI app. For Change PIN, follow `auth/router.py` (HTTP and cookie) → `auth/schemas.py` (validate JSON shape) → `auth/service.py` (verify PIN and manage the transaction) → `auth/repository.py` (PostgreSQL queries). Under `app/modules/`, `reports/preview.py` reads and validates PDFs, `portfolio/service.py` saves trades and computes summaries, and `quotes/service.py` fetches and caches provider quotes.
 
 ## Run locally (Windows Command Prompt)
 
-Prerequisites: PostgreSQL with a `marketdesk` database, a `marketdesk_app` runtime role, and the owner table `public.users`. Run [`sql/001_auth.sql`](sql/001_auth.sql) as `postgres` against that database to add the auth tables and grants. If the owner record is missing, run `setup_pin.py` locally after installing requirements; do not rerun it to change an existing PIN.
+Prerequisites: PostgreSQL with a `marketdesk` database, a `marketdesk_app` runtime role, and the owner table `public.users`. The runtime role needs access to the database and schema and SELECT on the owner table. On a fresh setup, apply [`001_auth.sql`](sql/001_auth.sql), [`002_portfolio.sql`](sql/002_portfolio.sql), and [`003_change_pin.sql`](sql/003_change_pin.sql) as a database administrator against `marketdesk`, not the default `postgres` database. If the owner record is missing, run `setup_pin.py` locally after installing requirements; do not rerun it to change an existing PIN.
 
 ```cmd
 python -m venv .venv
@@ -58,10 +65,10 @@ python -m venv .venv
 If you do not already have `.env`, copy `.env.example` to `.env` and fill in the **database role password**, not your PIN. Keep `.env` out of Git. Then start the API:
 
 ```cmd
-.\.venv\Scripts\python.exe -m uvicorn main:app --reload --port 8000
+.\.venv\Scripts\python.exe -m uvicorn main:app --reload --host 127.0.0.1 --port 8000
 ```
 
-Verify [API health](http://127.0.0.1:8000/health), [database health](http://127.0.0.1:8000/health/db), and [API docs](http://127.0.0.1:8000/docs). For tests, install `requirements-dev.txt` and run `.\.venv\Scripts\python.exe -B -m unittest discover -s tests -v`. Only enable integration-test flags against a disposable test database.
+Run these commands from the backend repository. Verify [API health](http://127.0.0.1:8000/health), [database connectivity](http://127.0.0.1:8000/health/db), and [API docs](http://127.0.0.1:8000/docs). The database health check does not verify migrations. Press **Ctrl+C** to stop the API. For tests, install `requirements-dev.txt` and run `.\.venv\Scripts\python.exe -B -m unittest discover -s tests -v`. Only enable integration-test flags against a disposable test database.
 
 ## Local Gotrade reports
 
@@ -75,6 +82,10 @@ In Portfolio, click **Scan reports → Import ready trades**. The backend re-sca
 
 The Overview derives fees, signed trade cash, and share balances from saved rows. These are scoped to imported reports and do not represent live market value or P&L.
 
+## Daily quotes
+
+The signed-in frontend requests either a KJV verse from [Bible API](https://bible-api.com/) or an inspirational quote from [ZenQuotes](https://zenquotes.io/). The backend caches successful responses in memory per quote type and Philippine calendar day. It returns only quote text and attribution, never provider HTML, and sends no PIN, session, or portfolio details to the providers. When a provider is unavailable, the route returns `503` and the frontend can use its built-in fallback. No database migration or API key is needed for this feature.
+
 ## Version 0.1.0 — Change Notes
 
 **Development baseline**, not a published release. `APP_VERSION` is defined in `app/main.py` and exposed through OpenAPI.
@@ -83,8 +94,9 @@ The Overview derives fees, signed trade cash, and share balances from saved rows
 | --- | --- | --- |
 | API | Feature-based structure, health endpoints, and PostgreSQL configuration | API tests passed |
 | Database | Scoped app role, existing single-owner row, and separate attempt and session tables | Schema verified locally |
-| Authentication | Local PIN bootstrap, Argon2id, database-backed cooldown, HttpOnly session, refresh and logout support | API and browser flow tested against temporary PostgreSQL |
+| Authentication | Local PIN bootstrap, Argon2id, database-backed cooldown, HttpOnly sessions, and PIN change with session revocation | API and browser flow tested against temporary PostgreSQL |
 | Portfolio | Gotrade preview and idempotent import, saved transactions, cash history, and share balances | Tested against temporary PostgreSQL |
+| Daily quotes | Bible API and ZenQuotes, Manila-day cache, and generic provider errors | Both providers and fallback verified through the browser |
 | AI / research | Stock news, LLM-assisted research, and learning goals | Planned |
 
 Use `MAJOR.MINOR.PATCH` for app metadata and `vMAJOR.MINOR.PATCH` for verified release tags. Frontend and backend releases are independent.
