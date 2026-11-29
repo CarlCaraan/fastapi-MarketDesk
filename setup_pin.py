@@ -17,6 +17,7 @@ def hash_pin(pin: str) -> str:
 
 
 def create_owner(engine: Engine, pin_hash: str) -> bool:
+    """First-time setup lang: kapag may owner na, hindi papalitan ang existing PIN."""
     with engine.begin() as connection:
         result = connection.execute(
             text("""
@@ -72,5 +73,6 @@ def main() -> int:
     return 0
 
 
+# Hindi lalabas ang terminal prompts kapag in-import lang ng tests ang file.
 if __name__ == "__main__":
     raise SystemExit(main())

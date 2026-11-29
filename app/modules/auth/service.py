@@ -19,6 +19,14 @@ class InvalidPin(Exception):
     pass
 
 
+class SessionExpired(Exception):
+    pass
+
+
+class UnchangedPin(Exception):
+    pass
+
+
 class OwnerUnavailable(Exception):
     pass
 
@@ -29,36 +37,69 @@ class UnlockBlocked(Exception):
 
 
 def _digest(token: str) -> str:
+    # Digest ang sine-save sa DB; opaque token lang ang nasa browser cookie.
     return sha256(token.encode()).hexdigest()
 
 
+def _verify_attempt(db, owner, pin: str):
+    """Return a failure for the caller to raise only after database commit."""
+    now = datetime.now(timezone.utc)
+    until = owner['blocked_until']
+    if until and until > now:
+        raise UnlockBlocked(math.ceil((until - now).total_seconds()))
+    # I-compare sa hash; hindi kailangang i-store o i-unhash ang PIN.
+    try:
+        _hasher.verify(owner['pin_hash'], pin)
+    except VerifyMismatchError:
+        # After a cooldown expires, the next failure counts as attempt one.
+        failures = 1 if until else owner['failed_attempts'] + 1
+        blocked = failures >= MAX_ATTEMPTS
+        repository.save_attempt(db, failures, now + COOLDOWN if blocked else None)
+        return UnlockBlocked(int(COOLDOWN.total_seconds())) if blocked else InvalidPin()
+    return None
+
+
 def unlock(pin: str) -> tuple[str, str]:
+    """Verify the PIN and issue an opaque token, storing only its digest."""
     with get_engine().begin() as db:
         owner = repository.lock_owner(db)
         if owner is None:
             raise OwnerUnavailable
-        now = datetime.now(timezone.utc)
-        until = owner['blocked_until']
-        if until and until > now:
-            raise UnlockBlocked(math.ceil((until - now).total_seconds()))
-        try:
-            _hasher.verify(owner['pin_hash'], pin)
-        except VerifyMismatchError:
-            failures = 1 if until else owner['failed_attempts'] + 1
-            blocked = failures >= MAX_ATTEMPTS
-            repository.save_attempt(db, failures, now + COOLDOWN if blocked else None)
-        else:
+        failure = _verify_attempt(db, owner, pin)
+        if failure is None:
             repository.save_attempt(db, 0, None)
             token = token_urlsafe(32)
-            repository.insert_session(db, _digest(token), now + timedelta(seconds=SESSION_SECONDS), owner['pin_changed_at'])
+            expires = datetime.now(timezone.utc) + timedelta(seconds=SESSION_SECONDS)
+            repository.insert_session(db, _digest(token), expires, owner['pin_changed_at'])
             return token, owner['display_name']
-    # Commit failed attempts before signalling them to HTTP.
-    if blocked:
-        raise UnlockBlocked(int(COOLDOWN.total_seconds()))
-    raise InvalidPin
+    # Raising inside `begin()` would roll back the failed-attempt counter.
+    raise failure
+
+
+def change_pin(token: str | None, current_pin: str, new_pin: str) -> None:
+    """Re-authenticate, replace the PIN hash, and sign out every session."""
+    if not token or len(token) != 43:
+        raise SessionExpired
+    with get_engine().begin() as db:
+        # Use the same lock as unlock; check the session *after* taking it so
+        # a concurrent PIN change cannot leave a stale token authorized.
+        owner = repository.lock_owner(db)
+        if owner is None or repository.find_session(db, _digest(token)) is None:
+            raise SessionExpired
+        failure = _verify_attempt(db, owner, current_pin)
+        if failure is None:
+            if current_pin == new_pin:
+                raise UnchangedPin
+            # Hash update, reset and session revocation succeed or roll back together.
+            repository.update_owner_pin(db, _hasher.hash(new_pin))
+            repository.save_attempt(db, 0, None)
+            repository.delete_owner_sessions(db)
+            return
+    raise failure
 
 
 def get_session(token: str | None) -> str | None:
+    """I-convert ang cookie token sa digest para mahanap ang active session."""
     if not token or len(token) != 43:
         return None
     with get_engine().connect() as db:
@@ -66,6 +107,7 @@ def get_session(token: str | None) -> str | None:
 
 
 def logout(token: str | None) -> None:
+    # Burahin ang session sa DB para hindi na magamit ang lumang cookie.
     if token and len(token) == 43:
         with get_engine().begin() as db:
             repository.delete_session(db, _digest(token))

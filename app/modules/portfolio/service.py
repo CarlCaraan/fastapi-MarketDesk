@@ -1,0 +1,97 @@
+from collections import defaultdict
+from datetime import date
+from decimal import Decimal
+
+from pydantic import BaseModel
+from sqlalchemy import text
+
+from app.core.database import get_engine
+from app.modules.reports.preview import PreviewResult
+
+
+# Ito lang ang trade fields na ibinabalik sa React; private ang broker order ID.
+class Transaction(BaseModel):
+    symbol: str
+    side: str
+    trade_date: date
+    currency: str
+    quantity: Decimal
+    price: Decimal
+    fees: Decimal
+    gross: Decimal
+    net: Decimal
+
+
+class Holding(BaseModel):
+    symbol: str
+    shares: Decimal
+
+
+class HistoryPoint(BaseModel):
+    date: date
+    net_invested: Decimal
+
+
+class Snapshot(BaseModel):
+    trade_count: int
+    net_invested: Decimal
+    fees: Decimal
+    holdings: list[Holding]
+    history: list[HistoryPoint]
+    trades: list[Transaction]
+
+
+# Kapag nasa DB na ang order ID, laktawan ito imbes na mag-duplicate o mag-overwrite.
+INSERT = text("""
+    INSERT INTO portfolio.trades
+        (broker_order_id, symbol, side, trade_date, currency, quantity, price, fees, gross, net)
+    VALUES (:broker_order_id, :symbol, :side, :trade_date, :currency, :quantity, :price, :fees, :gross, :net)
+    ON CONFLICT (broker_order_id) DO NOTHING
+""")
+
+
+def save_preview(preview: PreviewResult) -> dict[str, int]:
+    """Save only server-validated trades, atomically and without overwrites."""
+    counts = dict(saved=0, already_saved=0, not_ready=0, report_warnings=len(preview.warnings))
+    with get_engine().begin() as connection:
+        # Fail clearly if the migration is missing, even when the scan is empty.
+        connection.execute(text('SELECT 1 FROM portfolio.trades LIMIT 0'))
+        for report in preview.reports:
+            counts['report_warnings'] += len(report.warnings)
+            for trade in report.trades:
+                if trade.status != 'ready':
+                    counts['not_ready'] += 1
+                    continue
+                fields = trade.model_dump(include=set(Transaction.model_fields))
+                fields['broker_order_id'] = trade.order_id.lower()
+                inserted = connection.execute(INSERT, fields).rowcount
+                counts['saved' if inserted else 'already_saved'] += 1
+    return counts
+
+
+def snapshot() -> Snapshot:
+    """Buuin ang Overview at Portfolio mula sa stored trade confirmations."""
+    with get_engine().connect() as connection:
+        rows = connection.execute(text("""
+            SELECT symbol, side, trade_date, currency, quantity, price, fees, gross, net
+            FROM portfolio.trades ORDER BY trade_date DESC, broker_order_id
+        """)).mappings().all()
+    trades = [Transaction.model_validate(row) for row in rows]
+    shares: dict[str, Decimal] = defaultdict(Decimal)
+    daily: dict[date, Decimal] = defaultdict(Decimal)
+    fees = Decimal(0)
+    # I-total ang shares bawat ticker at signed cash bawat trade date.
+    # Hindi market value ang cash history: wala itong live price feed.
+    for trade in trades:
+        shares[trade.symbol] += trade.quantity if trade.side == 'buy' else -trade.quantity
+        daily[trade.trade_date] -= trade.net
+        fees += trade.fees
+    balance = Decimal(0)
+    history = []
+    # Running total: idagdag ang net cash ng bawat araw sa naunang balance.
+    for day, amount in sorted(daily.items()):
+        balance += amount
+        history.append(HistoryPoint(date=day, net_invested=balance))
+    return Snapshot(trade_count=len(trades), net_invested=balance, fees=fees, history=history,
+                    holdings=[Holding(symbol=s, shares=q) for s, q in sorted(shares.items()) if q],
+                    trades=trades)

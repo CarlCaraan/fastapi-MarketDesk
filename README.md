@@ -34,10 +34,17 @@ Feature-based modular monolith: routers and Pydantic schemas handle HTTP, servic
 | `GET /health/db` | Read-only PostgreSQL connection check |
 | `POST /api/v1/auth/unlock` | Verify a six-digit PIN and issue an HttpOnly session cookie |
 | `GET /api/v1/auth/session` | Validate the active session |
+| `POST /api/v1/auth/change-pin` | Verify the current PIN, save a new hash, and revoke all sessions (signed-in local browser only) |
 | `POST /api/v1/auth/logout` | Revoke the session |
 | `GET /docs` | Interactive OpenAPI documentation |
 
 The owner row lives in `public.users`. The PIN is stored as an Argon2id hash, and PostgreSQL stores the attempt counter and session-token hashes. Five incorrect PIN attempts trigger a five-minute cooldown; a session lasts eight hours. The cookie uses `SameSite=Strict` and `Secure` over HTTPS. This PIN gate is intended for localhost only.
+
+Use **Settings → Change PIN** to change an existing PIN. Wrong current PINs share the same attempt counter as unlock. A successful change signs out every session. If your existing installation does not already have the required column-level UPDATE grants, run [`sql/003_change_pin.sql`](sql/003_change_pin.sql) as a PostgreSQL administrator against `marketdesk`. It does not change the PIN or upgrade the runtime role to a schema owner.
+
+### Reading the Python backend
+
+Start in `app/main.py`: `include_router(...)` attaches each feature to the FastAPI app. For Change PIN, follow `auth/router.py` (HTTP and cookie) → `auth/schemas.py` (validate JSON shape) → `auth/service.py` (verify PIN and manage the transaction) → `auth/repository.py` (PostgreSQL queries). `app/core/database.py` provides the shared engine. For reports, `reports/preview.py` reads and validates PDFs; `portfolio/service.py` saves validated trades and computes the dashboard data.
 
 ## Run locally (Windows Command Prompt)
 
@@ -58,7 +65,15 @@ Verify [API health](http://127.0.0.1:8000/health), [database health](http://127.
 
 ## Local Gotrade reports
 
-In the signed-in frontend, choose **Portfolio → Open reports folder** to open `BackEnd/local_reports/` in Windows File Explorer. Paste report PDFs there manually. The folder is created if absent and ignored by Git. The localhost-only endpoint opens this fixed directory; it does not serve, upload, parse, or import documents. Do not expose this desktop integration through a public proxy.
+In the signed-in frontend, choose **Portfolio → Open reports folder** to open `BackEnd/local_reports/` in Windows File Explorer. Paste report PDFs there manually. The folder is created if absent and ignored by Git. The localhost-only endpoint opens this fixed directory; it does not serve or upload documents. **Scan reports** runs a read-only preview using pdfplumber and checks amounts and duplicate candidates. It does not save any transactions or call AI. Do not expose this desktop integration through a public proxy.
+
+### Save trades and load the dashboard
+
+Run [`sql/002_portfolio.sql`](sql/002_portfolio.sql) once as a database administrator against `marketdesk`. The migration adds `portfolio.trades` without changing auth and grants `marketdesk_app` only SELECT and INSERT on the trades table.
+
+In Portfolio, click **Scan reports → Import ready trades**. The backend re-scans the current folder, saves only validated trades, and skips already stored broker order IDs. Alternatively, run `.\.venv\Scripts\python.exe import_portfolio.py` from the backend to import locally and read back the stored count. PDFs stay local; the API never returns broker order IDs.
+
+The Overview derives fees, signed trade cash, and share balances from saved rows. These are scoped to imported reports and do not represent live market value or P&L.
 
 ## Version 0.1.0 — Change Notes
 
@@ -69,6 +84,7 @@ In the signed-in frontend, choose **Portfolio → Open reports folder** to open 
 | API | Feature-based structure, health endpoints, and PostgreSQL configuration | API tests passed |
 | Database | Scoped app role, existing single-owner row, and separate attempt and session tables | Schema verified locally |
 | Authentication | Local PIN bootstrap, Argon2id, database-backed cooldown, HttpOnly session, refresh and logout support | API and browser flow tested against temporary PostgreSQL |
-| Portfolio / AI | Transaction CRUD, stock news, LLM-assisted research, and learning goals are not implemented yet | Planned |
+| Portfolio | Gotrade preview and idempotent import, saved transactions, cash history, and share balances | Tested against temporary PostgreSQL |
+| AI / research | Stock news, LLM-assisted research, and learning goals | Planned |
 
 Use `MAJOR.MINOR.PATCH` for app metadata and `vMAJOR.MINOR.PATCH` for verified release tags. Frontend and backend releases are independent.
