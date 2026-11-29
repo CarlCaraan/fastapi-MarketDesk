@@ -56,6 +56,10 @@ If you do not already have `.env`, copy `.env.example` to `.env` and fill in the
 
 Verify [API health](http://127.0.0.1:8000/health), [database health](http://127.0.0.1:8000/health/db), and [API docs](http://127.0.0.1:8000/docs). For tests, install `requirements-dev.txt` and run `.\.venv\Scripts\python.exe -B -m unittest discover -s tests -v`. Only enable integration-test flags against a disposable test database.
 
+## Local Gotrade reports
+
+In the signed-in frontend, choose **Portfolio → Open reports folder** to open `BackEnd/local_reports/` in Windows File Explorer. Paste report PDFs there manually. The folder is created if absent and ignored by Git. The localhost-only endpoint opens this fixed directory; it does not serve, upload, parse, or import documents. Do not expose this desktop integration through a public proxy.
+
 ## Version 0.1.0 — Change Notes
 
 **Development baseline**, not a published release. `APP_VERSION` is defined in `app/main.py` and exposed through OpenAPI.

@@ -4,11 +4,13 @@ from sqlalchemy.exc import SQLAlchemyError
 
 from app.core.database import get_engine
 from app.modules.auth.router import router as auth_router
+from app.modules.reports.router import router as reports_router
 
 APP_VERSION = "0.1.0"
 
 app = FastAPI(title="Market Desk API", version=APP_VERSION)
 app.include_router(auth_router)
+app.include_router(reports_router)
 
 
 @app.get("/health")
