@@ -90,6 +90,8 @@ Apply [`sql/004_deposits.sql`](sql/004_deposits.sql) as the database administrat
 
 Apply [`sql/005_withdrawals.sql`](sql/005_withdrawals.sql) as a database administrator after `002_portfolio.sql`. `GET` and `POST /api/v1/withdrawals` list and create local USD records; `PUT` and `DELETE /api/v1/withdrawals/{withdrawal_id}` edit and remove them. These routes require a signed-in local browser. No FX lookup or broker action is performed.
 
+Apply [`sql/007_gotrade_account_value.sql`](sql/007_gotrade_account_value.sql) after `005` to enable the current withdrawal routes and shared account value. `GET`, `PUT`, and `DELETE /api/v1/withdrawals/account-value` read, replace, and clear the manual snapshot. Linked withdrawals and snapshot adjustments commit in one transaction. A linked PHP withdrawal keeps the supplied reference rate for later edits or deletion. A new manual snapshot resets links without deleting ledger entries.
+
 ### Shared portfolio target
 
 Apply [`sql/006_portfolio_target.sql`](sql/006_portfolio_target.sql) as a database administrator to the existing `marketdesk` database. `GET /api/v1/portfolio/target` reads the shared PHP/USD goal (`null` before the first save), and `PUT /api/v1/portfolio/target` sets it. Both require a signed-in local browser. The migration does not change existing trade or cash records.
