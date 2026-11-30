@@ -18,7 +18,7 @@ class DepositsTests(unittest.TestCase):
         from app.core.database import get_engine
         self.assertEqual(get_engine().url.database, 'marketdesk_test')
         headers = {'Origin': 'http://localhost:5173', 'Sec-Fetch-Site': 'same-origin'}
-        with TestClient(app, base_url=headers['Origin'], client=('127.0.0.1', 1234)) as c, patch('app.modules.reports.router.get_session', return_value=True), patch('app.modules.deposits.historical_rate', return_value=('2026-01-01', Decimal('50'))) as fx:
+        with TestClient(app, base_url=headers['Origin'], client=('127.0.0.1', 1234)) as c, patch('app.modules.auth.dependencies.get_session', return_value=True), patch('app.modules.portfolio.deposits.service.historical_rate', return_value=('2026-01-01', Decimal('50'))) as fx:
             url = '/api/v1/deposits'
             response = c.post(url, json={'date': '2026-01-02', 'amount_php': '5000.25'}, headers=headers)
             self.assertEqual(response.status_code, 201, response.text)

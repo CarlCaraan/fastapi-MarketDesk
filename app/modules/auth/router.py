@@ -5,10 +5,7 @@ from argon2.exceptions import InvalidHashError, VerificationError
 from sqlalchemy.exc import SQLAlchemyError
 
 from . import schemas, service
-
-COOKIE_NAME = "marketdesk_session"
-LOOPBACK = {"localhost", "127.0.0.1", "::1"}
-NO_STORE = {"Cache-Control": "no-store"}
+from .dependencies import COOKIE_NAME, HEADERS as NO_STORE, LOOPBACK
 
 
 class AuthRoute(APIRoute):

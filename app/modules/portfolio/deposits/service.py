@@ -1,42 +1,16 @@
-"""Local deposit ledger: PHP amount plus the historical FX used at entry."""
 import json
-from datetime import date, datetime, timedelta, timezone
+from datetime import date, timedelta
 from decimal import Decimal, DecimalException, ROUND_HALF_UP
 from urllib.request import urlopen
 from uuid import UUID, uuid4
 
-from fastapi import APIRouter, Depends, HTTPException, Response
-from pydantic import BaseModel, Field, field_validator
+from fastapi import HTTPException
 from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 
 from app.core.database import get_engine
-from app.modules.reports.router import HEADERS, require_local_session
-
-# Lahat ng deposit routes ay para lang sa signed-in na local browser.
-router = APIRouter(prefix='/api/v1/deposits', tags=['deposits'], dependencies=[Depends(require_local_session)])
-
-
-# Date at PHP amount lang ang galing sa form; backend ang nagko-convert sa USD.
-class DepositInput(BaseModel):
-    date: date
-    amount_php: Decimal = Field(gt=0, le=1_000_000_000, decimal_places=2)
-
-    @field_validator('date')
-    @classmethod
-    def check_date(cls, value: date) -> date:
-        # Philippine date ang basehan para hindi makapag-record ng future deposit.
-        if not date(1999, 1, 1) <= value <= datetime.now(timezone(timedelta(hours=8))).date():
-            raise ValueError('Enter a deposit date from 1999 through today in the Philippines')
-        return value
-
-
-# Ito ang ibinabalik sa React: original input, record ID, at FX breakdown.
-class Deposit(DepositInput):
-    id: UUID
-    usd_php: Decimal
-    fx_date: date
-    amount_usd: Decimal
+from app.modules.auth.dependencies import HEADERS
+from .schemas import DepositInput
 
 
 def historical_rate(day: date):
@@ -64,17 +38,6 @@ def db_error():
 
 def missing():
     return HTTPException(404, 'Deposit not found', headers=HEADERS)
-
-
-@router.get('', response_model=list[Deposit])
-def list_deposits(response: Response):
-    # Read-only: kunin ang saved deposits, newest date muna.
-    response.headers.update(HEADERS)
-    try:
-        with get_engine().connect() as db:
-            return db.execute(text('SELECT * FROM portfolio.deposits ORDER BY date DESC, id')).mappings().all()
-    except (SQLAlchemyError, ValueError):
-        raise db_error() from None
 
 
 def save_deposit(body: DepositInput, deposit_id: UUID | None = None):
@@ -106,25 +69,20 @@ def save_deposit(body: DepositInput, deposit_id: UUID | None = None):
         raise db_error() from None
 
 
-@router.post('', status_code=201, response_model=Deposit)
-def create_deposit(body: DepositInput, response: Response):
-    response.headers.update(HEADERS)
-    return save_deposit(body)
+def list_deposits():
+    # Read-only: kunin ang saved deposits, newest date muna.
+    try:
+        with get_engine().connect() as db:
+            return db.execute(text('SELECT * FROM portfolio.deposits ORDER BY date DESC, id')).mappings().all()
+    except (SQLAlchemyError, ValueError):
+        raise db_error() from None
 
 
-@router.put('/{deposit_id}', response_model=Deposit)
-def edit_deposit(deposit_id: UUID, body: DepositInput, response: Response):
-    response.headers.update(HEADERS)
-    return save_deposit(body, deposit_id)
-
-
-@router.delete('/{deposit_id}', status_code=204)
 def delete_deposit(deposit_id: UUID):
     # Isang record lang ang dine-delete gamit ang ID; 404 kapag wala na ito.
     try:
         with get_engine().begin() as db:
             if not db.execute(text('DELETE FROM portfolio.deposits WHERE id=:id'), {'id': deposit_id}).rowcount:
                 raise missing()
-        return Response(status_code=204, headers=HEADERS)
     except (SQLAlchemyError, ValueError):
         raise db_error() from None

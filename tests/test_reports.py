@@ -12,7 +12,7 @@ class ReportFolderTests(unittest.TestCase):
 
     def test_signed_in_local_browser_can_open_only_the_report_folder(self):
         with TestClient(app, base_url='http://localhost:5173', client=('127.0.0.1', 1234)) as client, \
-             patch('app.modules.reports.router.get_session', return_value='Carl') as session, \
+             patch('app.modules.auth.dependencies.get_session', return_value='Carl') as session, \
              patch('app.modules.reports.router.open_reports_folder') as launch:
             client.cookies.set('marketdesk_session', 'test-cookie')
             response = client.post(self.path, headers=self.headers)

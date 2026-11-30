@@ -1,7 +1,7 @@
 from fastapi import APIRouter, Depends, HTTPException, Response
 from pydantic import BaseModel
 
-from app.modules.reports.router import HEADERS, require_local_session
+from app.modules.auth.dependencies import HEADERS, require_local_session
 from .service import QuoteKind, get_daily_quote
 
 router = APIRouter(prefix='/api/v1/daily-quote', tags=['quotes'])

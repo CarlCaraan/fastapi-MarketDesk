@@ -26,7 +26,7 @@ class DailyQuoteTests(unittest.TestCase):
         with TestClient(app, base_url='http://localhost:5173', client=('127.0.0.1', 2468)) as client:
             endpoint = '/api/v1/daily-quote/motivation'
             self.assertEqual(client.get(endpoint, headers=headers).status_code, 401)
-            with patch('app.modules.reports.router.get_session', return_value=True):
+            with patch('app.modules.auth.dependencies.get_session', return_value=True):
                 with patch('app.modules.quotes.router.get_daily_quote', side_effect=OSError('provider detail')):
                     response = client.get(endpoint, headers=headers)
                 self.assertEqual(response.status_code, 503)

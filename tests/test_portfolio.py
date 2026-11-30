@@ -30,7 +30,7 @@ class PortfolioTests(unittest.TestCase):
         with TestClient(app, **clients) as first, TestClient(app, **clients) as second:
             self.assertEqual(first.get(url).status_code, 401)
             self.assertEqual(first.put(url, json={'amount': 1, 'currency': 'USD'}).status_code, 401)
-            with patch('app.modules.reports.router.get_session', return_value=True):
+            with patch('app.modules.auth.dependencies.get_session', return_value=True):
                 self.assertIsNone(first.get(url).json())
                 self.assertEqual(first.put(url, json={'amount': '100.25', 'currency': 'USD'}).status_code, 200)
                 self.assertEqual(second.get(url).json(), {'amount': '100.25', 'currency': 'USD'})
@@ -66,7 +66,7 @@ class PortfolioTests(unittest.TestCase):
             self.assertEqual(summary.net_invested, Decimal('7.85'))
             self.assertEqual(summary.holdings[0].shares, Decimal('0.100'))
             self.assertEqual([day.net_invested for day in summary.history], [Decimal('10.25'), Decimal('7.85')])
-            with patch('app.modules.reports.router.get_session', return_value=True):
+            with patch('app.modules.auth.dependencies.get_session', return_value=True):
                 with TestClient(app, base_url='http://localhost:5173', client=('127.0.0.1', 1234)) as client:
                     response = client.get('/api/v1/portfolio', headers={'Sec-Fetch-Site': 'same-origin'})
                 self.assertEqual(response.status_code, 200)

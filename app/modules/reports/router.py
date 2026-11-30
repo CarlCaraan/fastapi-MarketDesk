@@ -1,16 +1,13 @@
 import os
 from pathlib import Path
 
-from fastapi import APIRouter, Cookie, Depends, HTTPException, Request, Response
+from fastapi import APIRouter, Depends, HTTPException, Response
 from sqlalchemy.exc import SQLAlchemyError
 
-from app.modules.auth.router import COOKIE_NAME
-from app.modules.auth.service import get_session
+from app.modules.auth.dependencies import HEADERS, require_local_session
 from .preview import PreviewResult, scan_reports
 
 REPORTS_DIR = Path(__file__).resolve().parents[3] / "local_reports"
-LOOPBACK = {"localhost", "127.0.0.1", "::1"}
-HEADERS = {"Cache-Control": "no-store"}
 router = APIRouter(prefix="/api/v1/reports", tags=["reports"])
 
 
@@ -18,27 +15,6 @@ def open_reports_folder() -> None:
     # Fixed local folder ang binubuksan; walang path na galing sa browser.
     REPORTS_DIR.mkdir(exist_ok=True)
     os.startfile(str(REPORTS_DIR), "open")
-
-
-def require_local_session(request: Request, session: str | None = Cookie(default=None, alias=COOKIE_NAME)):
-    """Dependency: patakbuhin muna ito bago ang route para ma-check ang request at session."""
-    origin = request.headers.get("origin")
-    expected_origin = f"{request.url.scheme}://{request.url.netloc}"
-    # Same-origin GET fetches normally omit Origin; writes still require it.
-    origin_ok = origin == expected_origin or (request.method == "GET" and origin is None)
-    if (
-        request.client is None
-        or request.client.host not in LOOPBACK
-        or request.url.hostname not in LOOPBACK
-        or not origin_ok
-        or request.headers.get("sec-fetch-site") != "same-origin"
-    ):
-        raise HTTPException(403, "Available only in a local browser", headers=HEADERS)
-    try:
-        if not get_session(session):
-            raise HTTPException(401, "Not signed in", headers=HEADERS)
-    except (ValueError, SQLAlchemyError):
-        raise HTTPException(503, "Session check unavailable", headers=HEADERS) from None
 
 
 @router.post("/preview", response_model=PreviewResult, dependencies=[Depends(require_local_session)])

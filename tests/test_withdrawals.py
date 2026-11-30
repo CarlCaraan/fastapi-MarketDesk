@@ -17,7 +17,7 @@ class WithdrawalTests(unittest.TestCase):
         ledger = '/api/v1/withdrawals'
         with TestClient(app, **options) as first, TestClient(app, **options) as other:
             self.assertEqual(first.get(value).status_code, 401)
-            with patch('app.modules.reports.router.get_session', return_value=True):
+            with patch('app.modules.auth.dependencies.get_session', return_value=True):
                 self.assertEqual(first.put(value, json={'amount':'100.00', 'currency':'PHP'}).status_code, 200)
                 self.assertEqual(other.get(value).json(), {'amount':'100.00', 'currency':'PHP'})
                 payload = {'date':'2026-01-02', 'amount_usd':'0.01', 'apply_currency':'PHP', 'apply_rate':'50.5'}
@@ -51,7 +51,7 @@ class WithdrawalTests(unittest.TestCase):
         origin = 'http://localhost:5173'
         headers = {'Origin': origin, 'Sec-Fetch-Site': 'same-origin'}
         url = '/api/v1/withdrawals'
-        with TestClient(app, base_url=origin, client=('127.0.0.1', 1234)) as client, patch('app.modules.reports.router.get_session', return_value=True):
+        with TestClient(app, base_url=origin, client=('127.0.0.1', 1234)) as client, patch('app.modules.auth.dependencies.get_session', return_value=True):
             self.assertEqual(client.post(url, headers=headers, json={'date': '2026-01-02', 'amount_usd': '-5'}).status_code, 422)
             created = client.post(url, headers=headers, json={'date': '2026-01-02', 'amount_usd': '12.45'})
             self.assertEqual(created.status_code, 201, created.text)

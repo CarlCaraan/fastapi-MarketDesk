@@ -7,7 +7,7 @@ from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 
 from app.core.database import get_engine
-from app.modules.reports.router import HEADERS, require_local_session
+from app.modules.auth.dependencies import HEADERS, require_local_session
 from .service import Snapshot, snapshot
 
 router = APIRouter(prefix='/api/v1/portfolio', tags=['portfolio'])

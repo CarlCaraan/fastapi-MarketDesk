@@ -51,7 +51,18 @@ Use **Settings → Change PIN** to change an existing PIN. Wrong current PINs sh
 
 ### Reading the Python backend
 
-Start in [`app/main.py`](app/main.py): `include_router(...)` attaches each feature to the FastAPI app. For Change PIN, follow `auth/router.py` (HTTP and cookie) → `auth/schemas.py` (validate JSON shape) → `auth/service.py` (verify PIN and manage the transaction) → `auth/repository.py` (PostgreSQL queries). Under `app/modules/`, `reports/preview.py` reads and validates PDFs, `portfolio/service.py` saves trades and computes summaries, and `quotes/service.py` fetches and caches provider quotes.
+Start in [`app/main.py`](app/main.py): `include_router(...)` attaches each feature to one FastAPI app. In a feature folder, `router.py` handles HTTP requests, `schemas.py` validates API inputs and shapes outputs, and `service.py` handles business rules and transactions. Auth also has `repository.py` for its PostgreSQL queries.
+
+| Looking for | Start here |
+| --- | --- |
+| Deposits, PHP-to-USD conversion, and historical FX | [`portfolio/deposits/router.py`](app/modules/portfolio/deposits/router.py) → [`service.py`](app/modules/portfolio/deposits/service.py) |
+| Withdrawals and saved Gotrade account value | [`portfolio/withdrawals/router.py`](app/modules/portfolio/withdrawals/router.py) → [`service.py`](app/modules/portfolio/withdrawals/service.py) |
+| PIN, sessions, and shared local-browser protection | [`auth/router.py`](app/modules/auth/router.py), [`auth/dependencies.py`](app/modules/auth/dependencies.py) |
+| Portfolio summaries and target endpoints | [`portfolio/router.py`](app/modules/portfolio/router.py), [`portfolio/service.py`](app/modules/portfolio/service.py) |
+| Gotrade PDF parser | [`reports/preview.py`](app/modules/reports/preview.py) |
+| Daily quote providers and cache | [`quotes/service.py`](app/modules/quotes/service.py) |
+
+Deposits and withdrawals are Portfolio submodules. Their public API paths stay `/api/v1/deposits` and `/api/v1/withdrawals`. For a withdrawal breakpoint, start at `return service.add_withdrawal(body)` in `app/modules/portfolio/withdrawals/router.py`. The linked account-value adjustment runs inside `write_withdrawal` in the adjacent `service.py`.
 
 ## Run locally (Windows Command Prompt)
 
@@ -95,6 +106,10 @@ Apply [`sql/007_gotrade_account_value.sql`](sql/007_gotrade_account_value.sql) a
 ### Shared portfolio target
 
 Apply [`sql/006_portfolio_target.sql`](sql/006_portfolio_target.sql) as a database administrator to the existing `marketdesk` database. `GET /api/v1/portfolio/target` reads the shared PHP/USD goal (`null` before the first save), and `PUT /api/v1/portfolio/target` sets it. Both require a signed-in local browser. The migration does not change existing trade or cash records.
+
+## Market Emailer settings
+
+Apply [`sql/008_market_emailer_settings.sql`](sql/008_market_emailer_settings.sql) as an administrator on the existing `marketdesk` database. `GET /api/v1/market-emailer/settings` reads the shared settings (`null` before the first save); `PUT` validates and saves the To and CC addresses, daily Philippine-time schedules, and news alert preference. Both require a signed-in local browser. See [`app/modules/market_emailer/`](app/modules/market_emailer/). FastAPI does not send email or manage Google Apps Script triggers.
 
 ## Daily quotes
 
