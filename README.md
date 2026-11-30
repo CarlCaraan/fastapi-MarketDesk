@@ -90,6 +90,10 @@ Apply [`sql/004_deposits.sql`](sql/004_deposits.sql) as the database administrat
 
 Apply [`sql/005_withdrawals.sql`](sql/005_withdrawals.sql) as a database administrator after `002_portfolio.sql`. `GET` and `POST /api/v1/withdrawals` list and create local USD records; `PUT` and `DELETE /api/v1/withdrawals/{withdrawal_id}` edit and remove them. These routes require a signed-in local browser. No FX lookup or broker action is performed.
 
+### Shared portfolio target
+
+Apply [`sql/006_portfolio_target.sql`](sql/006_portfolio_target.sql) as a database administrator to the existing `marketdesk` database. `GET /api/v1/portfolio/target` reads the shared PHP/USD goal (`null` before the first save), and `PUT /api/v1/portfolio/target` sets it. Both require a signed-in local browser. The migration does not change existing trade or cash records.
+
 ## Daily quotes
 
 The signed-in frontend requests either a KJV verse from [Bible API](https://bible-api.com/) or an inspirational quote from [ZenQuotes](https://zenquotes.io/). The backend caches successful responses in memory per quote type and Philippine calendar day. It returns only quote text and attribution, never provider HTML, and sends no PIN, session, or portfolio details to the providers. When a provider is unavailable, the route returns `503` and the frontend can use its built-in fallback. No database migration or API key is needed for this feature.

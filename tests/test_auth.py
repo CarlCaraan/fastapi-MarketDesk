@@ -1,4 +1,6 @@
 import os
+import subprocess
+import sys
 import unittest
 from concurrent.futures import ThreadPoolExecutor
 from time import monotonic, sleep
@@ -66,6 +68,20 @@ class AuthIntegrationTests(unittest.TestCase):
             self.assertEqual(client.get('/api/v1/auth/session').json(), {'display_name': 'Carl'})
             self.assertEqual(client.post('/api/v1/auth/logout').status_code, 204)
             self.assertEqual(client.get('/api/v1/auth/session', headers={'Cookie': f'marketdesk_session={token}'}).status_code, 401)
+
+    def test_fresh_backend_process_rejects_previous_session(self):
+        with TestClient(app) as client:
+            self.assertEqual(client.post('/api/v1/auth/unlock', json={'pin': '012345'}).status_code, 200)
+            self.assertEqual(client.get('/api/v1/auth/session').status_code, 200)
+            token = client.cookies['marketdesk_session']
+        status = subprocess.check_output(
+            [sys.executable, '-B', '-c',
+             "import sys; from fastapi.testclient import TestClient; from main import app; "
+             "print(TestClient(app).get('/api/v1/auth/session', headers={'Cookie': "
+             "'marketdesk_session=' + sys.stdin.readline().strip()}).status_code)"],
+            input=token + '\n', text=True, timeout=20,
+        )
+        self.assertEqual(status.strip(), '401')
 
     def test_five_failures_lock_owner_even_from_a_new_client(self):
         with TestClient(app) as client:

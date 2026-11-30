@@ -19,6 +19,25 @@ def sample():
 
 
 class PortfolioTests(unittest.TestCase):
+    @unittest.skipUnless(os.getenv('MARKETDESK_PORTFOLIO_TEST') == '1', 'requires disposable PostgreSQL')
+    def test_target_saved_by_one_browser_is_loaded_by_another(self):
+        engine = get_engine()
+        self.assertEqual(engine.url.database, 'marketdesk_test')
+        url = '/api/v1/portfolio/target'
+        origin = 'http://localhost:5173'
+        headers = {'Origin': origin, 'Sec-Fetch-Site': 'same-origin'}
+        clients = dict(base_url=origin, client=('127.0.0.1', 1234), headers=headers)
+        with TestClient(app, **clients) as first, TestClient(app, **clients) as second:
+            self.assertEqual(first.get(url).status_code, 401)
+            self.assertEqual(first.put(url, json={'amount': 1, 'currency': 'USD'}).status_code, 401)
+            with patch('app.modules.reports.router.get_session', return_value=True):
+                self.assertIsNone(first.get(url).json())
+                self.assertEqual(first.put(url, json={'amount': '100.25', 'currency': 'USD'}).status_code, 200)
+                self.assertEqual(second.get(url).json(), {'amount': '100.25', 'currency': 'USD'})
+                self.assertEqual(second.put(url, json={'amount': '100.251', 'currency': 'PHP'}).status_code, 422)
+                self.assertEqual(second.put(url, json={'amount': '9000.50', 'currency': 'PHP'}).status_code, 200)
+                self.assertEqual(first.get(url).json(), {'amount': '9000.50', 'currency': 'PHP'})
+
     def test_import_requires_local_session(self):
         with TestClient(app, base_url='http://localhost:5173', client=('127.0.0.1', 1234)) as client:
             self.assertEqual(client.post('/api/v1/reports/import').status_code, 403)

@@ -1,7 +1,7 @@
 import math
 from datetime import datetime, timedelta, timezone
-from hashlib import sha256
-from secrets import token_urlsafe
+from hmac import digest
+from secrets import token_bytes, token_urlsafe
 
 from argon2 import PasswordHasher
 from argon2.exceptions import VerifyMismatchError
@@ -13,6 +13,8 @@ SESSION_SECONDS = 8 * 60 * 60
 MAX_ATTEMPTS = 5
 COOLDOWN = timedelta(minutes=5)
 _hasher = PasswordHasher()
+# Local single-process app: bagong key tuwing start, kaya invalid na ang lumang sessions.
+_session_key = token_bytes(32)
 
 
 class InvalidPin(Exception):
@@ -38,7 +40,7 @@ class UnlockBlocked(Exception):
 
 def _digest(token: str) -> str:
     # Digest ang sine-save sa DB; opaque token lang ang nasa browser cookie.
-    return sha256(token.encode()).hexdigest()
+    return digest(_session_key, token.encode(), 'sha256').hex()
 
 
 def _verify_attempt(db, owner, pin: str):
