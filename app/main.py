@@ -7,6 +7,8 @@ from app.modules.auth.router import router as auth_router
 from app.modules.reports.router import router as reports_router
 from app.modules.portfolio.router import router as portfolio_router
 from app.modules.quotes.router import router as quotes_router
+from app.modules.deposits import router as deposits_router
+from app.modules.withdrawals import router as withdrawals_router
 
 APP_VERSION = "0.1.0"
 
@@ -16,6 +18,8 @@ app.include_router(auth_router)
 app.include_router(reports_router)
 app.include_router(portfolio_router)
 app.include_router(quotes_router)
+app.include_router(deposits_router)
+app.include_router(withdrawals_router)
 
 
 @app.get("/health")

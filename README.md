@@ -82,6 +82,14 @@ In Portfolio, click **Scan reports → Import ready trades**. The backend re-sca
 
 The Overview derives fees, signed trade cash, and share balances from saved rows. These are scoped to imported reports and do not represent live market value or P&L.
 
+## Deposit ledger
+
+Apply [`sql/004_deposits.sql`](sql/004_deposits.sql) as the database administrator after `002_portfolio.sql`. The runtime role has CRUD access only to the new `portfolio.deposits` table for this feature. `GET` and `POST /api/v1/deposits` list and create deposits; `PUT` and `DELETE /api/v1/deposits/{deposit_id}` edit and remove them. All require a signed-in local browser. The backend requests only historical dates and the currency pair from Frankfurter, then stores the original PHP amount, the reference rate/date, and the estimated USD amount.
+
+## Withdrawals
+
+Apply [`sql/005_withdrawals.sql`](sql/005_withdrawals.sql) as a database administrator after `002_portfolio.sql`. `GET` and `POST /api/v1/withdrawals` list and create local USD records; `PUT` and `DELETE /api/v1/withdrawals/{withdrawal_id}` edit and remove them. These routes require a signed-in local browser. No FX lookup or broker action is performed.
+
 ## Daily quotes
 
 The signed-in frontend requests either a KJV verse from [Bible API](https://bible-api.com/) or an inspirational quote from [ZenQuotes](https://zenquotes.io/). The backend caches successful responses in memory per quote type and Philippine calendar day. It returns only quote text and attribution, never provider HTML, and sends no PIN, session, or portfolio details to the providers. When a provider is unavailable, the route returns `503` and the frontend can use its built-in fallback. No database migration or API key is needed for this feature.
