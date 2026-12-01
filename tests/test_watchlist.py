@@ -1,0 +1,21 @@
+import unittest
+from unittest.mock import patch
+
+from fastapi.testclient import TestClient
+from main import app
+
+
+class WatchlistTests(unittest.TestCase):
+    def test_watchlist_requires_session_and_validates_symbols(self):
+        origin = 'http://localhost:5173'
+        route = '/api/v1/market-emailer/watchlist'
+        with TestClient(app, base_url=origin, client=('127.0.0.1', 1234),
+                        headers={'Origin': origin, 'Sec-Fetch-Site': 'same-origin'}) as client:
+            self.assertEqual(client.get(route).status_code, 401)
+            self.assertEqual(client.put(route, json={'symbols': []}).status_code, 401)
+            with patch('app.modules.auth.dependencies.get_session', return_value='Owner'), \
+                 patch('app.modules.market_emailer.service.save_watchlist', side_effect=lambda symbols: symbols) as save:
+                self.assertEqual(client.put(route, json={'symbols': ['bad/ticker']}).status_code, 422)
+                save.assert_not_called()
+                self.assertEqual(client.put(route, json={'symbols': [' nvda ', 'SNDK', 'NVDA']}).json(),
+                                 {'symbols': ['NVDA', 'SNDK']})
