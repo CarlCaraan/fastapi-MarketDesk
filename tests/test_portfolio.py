@@ -73,6 +73,13 @@ class PortfolioTests(unittest.TestCase):
                 self.assertEqual(response.headers['Cache-Control'], 'no-store')
                 self.assertNotIn('order_id', response.text)
                 self.assertEqual(Decimal(response.json()['trades'][0]['net']), Decimal('2.40'))
+                close_out = parse_pages(['ORDER ID: portfolio-test-close\nSYMBOL: XYZ\n'
+                                        'sell 0.100 USD 100 10.00 commission: -0.10 9.90 Nov 03, 2026\nEquity executed'])
+                self.assertEqual(save_preview(PreviewResult(reports=[close_out]))['saved'], 1)
+                after = client.get('/api/v1/portfolio', headers={'Sec-Fetch-Site': 'same-origin'}).json()
+                self.assertEqual(after['holdings'], [])
+                self.assertEqual([(row['trade_date'], row['side']) for row in after['trades']],
+                                 [('2026-11-03', 'sell'), ('2026-11-02', 'sell'), ('2026-11-01', 'buy')])
         finally:
             with engine.begin() as conn:
                 conn.execute(text('DELETE FROM portfolio.trades'))

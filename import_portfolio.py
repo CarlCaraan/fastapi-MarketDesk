@@ -11,7 +11,7 @@ def main():
         counts = save_preview(scan_reports(REPORTS_DIR))
         total = snapshot().trade_count
     except (SQLAlchemyError, OSError, ValueError):
-        raise SystemExit('Import unavailable: check DB connectivity and apply sql/002_portfolio.sql as admin.') from None
+        raise SystemExit('Import unavailable: check DB connectivity and apply sql/002_portfolio.sql and sql/009_report_history.sql as admin.') from None
     print(*(f'{key}={value}' for key, value in counts.items()), f'verified_total={total}')
 
 

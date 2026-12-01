@@ -1,11 +1,12 @@
-from collections import defaultdict
+from collections import defaultdict, deque
 from datetime import date
-from decimal import Decimal
+from decimal import Decimal, ROUND_HALF_UP
 
 from pydantic import BaseModel
 from sqlalchemy import text
 
 from app.core.database import get_engine
+from app.modules.reports.history import record_event
 from app.modules.reports.preview import PreviewResult
 
 
@@ -35,6 +36,7 @@ class HistoryPoint(BaseModel):
 class Snapshot(BaseModel):
     trade_count: int
     net_invested: Decimal
+    estimated_trade_value: Decimal | None
     fees: Decimal
     holdings: list[Holding]
     history: list[HistoryPoint]
@@ -51,7 +53,7 @@ INSERT = text("""
 
 
 def save_preview(preview: PreviewResult) -> dict[str, int]:
-    """Save only server-validated trades, atomically and without overwrites."""
+    """Save validated trades and their import event in one transaction."""
     counts = dict(saved=0, already_saved=0, not_ready=0, report_warnings=len(preview.warnings))
     with get_engine().begin() as connection:
         # Fail clearly if the migration is missing, even when the scan is empty.
@@ -66,7 +68,37 @@ def save_preview(preview: PreviewResult) -> dict[str, int]:
                 fields['broker_order_id'] = trade.order_id.lower()
                 inserted = connection.execute(INSERT, fields).rowcount
                 counts['saved' if inserted else 'already_saved'] += 1
+        record_event(connection, 'import', files_scanned=len(preview.reports), imported=counts['saved'])
     return counts
+
+
+def estimate_trade_value(trades: list[Transaction]) -> Decimal | None:
+    """Estimate open positions at FIFO cost plus unused net sale proceeds."""
+    if not trades:
+        return None
+    lots: dict[str, deque[tuple[Decimal, Decimal]]] = defaultdict(deque)
+    proceeds = Decimal(0)
+    # Reports only show the trade date: assume buys before sells on the same day,
+    # and that later buys use available sale proceeds first.
+    for trade in sorted(trades, key=lambda row: (row.trade_date, row.side != 'buy')):
+        queue = lots[trade.symbol]
+        if trade.side == 'buy':
+            queue.append((trade.quantity, -trade.net))
+            proceeds = max(Decimal(0), proceeds + trade.net)
+            continue
+        remaining = trade.quantity
+        while remaining and queue:
+            shares, cost = queue.popleft()
+            if shares > remaining:
+                queue.appendleft((shares - remaining, cost * (shares - remaining) / shares))
+                remaining = Decimal(0)
+            else:
+                remaining -= shares
+        if remaining:
+            return None  # Missing buy confirmations: do not invent a cost basis.
+        proceeds += trade.net
+    open_cost = sum((cost for queue in lots.values() for _, cost in queue), Decimal(0))
+    return (open_cost + proceeds).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
 
 
 def snapshot() -> Snapshot:
@@ -92,6 +124,7 @@ def snapshot() -> Snapshot:
     for day, amount in sorted(daily.items()):
         balance += amount
         history.append(HistoryPoint(date=day, net_invested=balance))
-    return Snapshot(trade_count=len(trades), net_invested=balance, fees=fees, history=history,
+    return Snapshot(trade_count=len(trades), net_invested=balance, estimated_trade_value=estimate_trade_value(trades),
+                    fees=fees, history=history,
                     holdings=[Holding(symbol=s, shares=q) for s, q in sorted(shares.items()) if q],
                     trades=trades)

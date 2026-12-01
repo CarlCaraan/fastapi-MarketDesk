@@ -41,6 +41,7 @@ Feature-based modular monolith: routers and Pydantic schemas handle HTTP, servic
 | `POST /api/v1/reports/open-folder` | Open the fixed local reports folder in Windows Explorer |
 | `POST /api/v1/reports/preview` | Scan and validate PDFs without saving trades |
 | `POST /api/v1/reports/import` | Re-scan PDFs and save ready trades without duplicates |
+| `GET /api/v1/reports/history` | List saved scan and import events, newest first |
 | `GET /api/v1/portfolio` | Return saved trades, share balances, fees, and net cash history |
 | `GET /api/v1/daily-quote/{kind}` | Fetch a daily quote; `kind` is `bible` or `motivation` |
 | `GET /docs` | Interactive OpenAPI documentation |
@@ -83,13 +84,15 @@ Run these commands from the backend repository. Verify [API health](http://127.0
 
 ## Local Gotrade reports
 
-In the signed-in frontend, choose **Portfolio → Open reports folder** to open `BackEnd/local_reports/` in Windows File Explorer. Paste report PDFs there manually. The folder is created if absent and ignored by Git. The localhost-only endpoint opens this fixed directory; it does not serve or upload documents. **Scan reports** runs a read-only preview using pdfplumber and checks amounts and duplicate candidates. It does not save any transactions or call AI. Do not expose this desktop integration through a public proxy.
+In the signed-in frontend, choose **Portfolio → Open reports folder** to open `BackEnd/local_reports/` in Windows File Explorer. Paste report PDFs there manually. The folder is created if absent and ignored by Git. The localhost-only endpoint opens this fixed directory; it does not serve or upload documents. **Scan reports** previews every PDF directly in this folder, with any filename and a case-insensitive `.pdf` extension. Each PDF is limited to 5 MiB and 35 pages. The preview checks trade dates, amounts, and duplicate candidates. It records a scan event but does not save any trades or call AI. Do not expose this desktop integration through a public proxy.
 
 ### Save trades and load the dashboard
 
-Run [`sql/002_portfolio.sql`](sql/002_portfolio.sql) once as a database administrator against `marketdesk`. The migration adds `portfolio.trades` without changing auth and grants `marketdesk_app` only SELECT and INSERT on the trades table.
+Run [`sql/002_portfolio.sql`](sql/002_portfolio.sql) and then [`sql/009_report_history.sql`](sql/009_report_history.sql) as a database administrator against `marketdesk`. Existing installations with the trades table only need `009` for report history. It adds a history table without modifying existing trades. The app role can select and insert on both tables.
 
 In Portfolio, click **Scan reports → Import ready trades**. The backend re-scans the current folder, saves only validated trades, and skips already stored broker order IDs. Alternatively, run `.\.venv\Scripts\python.exe import_portfolio.py` from the backend to import locally and read back the stored count. PDFs stay local; the API never returns broker order IDs.
+
+`GET /api/v1/reports/history` requires a signed-in local browser and returns an array of `{action, occurred_at, files_scanned, imported}`. Times are ISO 8601 UTC. The file count includes PDFs with warnings or duplicate bytes; the import count includes only newly saved trades. An import records one import event (not a second scan event), even if no new trades were saved.
 
 The Overview derives fees, signed trade cash, and share balances from saved rows. These are scoped to imported reports and do not represent live market value or P&L.
 

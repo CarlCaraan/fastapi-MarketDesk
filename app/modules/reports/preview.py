@@ -24,8 +24,7 @@ TRADE = re.compile(
 )
 ORDER = re.compile(r'ORDER ID:\s*([a-zA-Z0-9-]{1,80})')
 SYMBOL = re.compile(r'SYMBOL:\s*([A-Z0-9][A-Z0-9.\-]{0,14})')
-# Bound how much one preview request reads and parses.
-MAX_FILES = 20
+# Bound how much is read and parsed per PDF.
 MAX_BYTES = 5 * 1024 * 1024
 MAX_PAGES = 35
 
@@ -103,9 +102,15 @@ def parse_pages(pages: list[str]) -> ReportPreview:
             continue
         try:
             fee_amount = number(fee)
-            row = TradePreview(order_id=order[1], page=page, symbol=symbols[0], side=side.lower(),
+            side = side.lower()
+            shares = number(quantity)
+            # Gotrade can print negative shares for sells. Store the magnitude;
+            # the side determines whether the portfolio adds or subtracts it.
+            if side == 'sell':
+                shares = abs(shares)
+            row = TradePreview(order_id=order[1], page=page, symbol=symbols[0], side=side,
                                trade_date=datetime.strptime(traded, '%b %d, %Y').date(), currency=currency.upper(),
-                               quantity=number(quantity), price=number(price), fees=abs(fee_amount),
+                               quantity=shares, price=number(price), fees=abs(fee_amount),
                                gross=number(gross), net=number(net))
             # A buy is a cash outflow (negative); a sell is an inflow (positive).
             # Allow one cent of rounding on gross; commission reduces net cash.
@@ -142,12 +147,13 @@ def scan_reports(folder: Path) -> PreviewResult:
     result = PreviewResult()
     if not folder.exists():
         return result
-    files = sorted(p for p in folder.iterdir() if p.suffix.lower() == '.pdf' and not p.is_symlink() and p.is_file())
-    if len(files) > MAX_FILES:
-        result.warnings.append(f'Only the first {MAX_FILES} PDF files were scanned.')
+    files = sorted(
+        (p for p in folder.iterdir() if p.name.casefold().endswith('.pdf') and not p.is_symlink() and p.is_file()),
+        key=lambda p: (p.name.casefold(), p.name),
+    )
     seen: set[bytes] = set()
     orders: dict[str, list[TradePreview]] = {}
-    for path in files[:MAX_FILES]:
+    for path in files:
         report = ReportPreview(filename=path.name)
         try:
             # Read one byte past the limit to detect oversized files.
