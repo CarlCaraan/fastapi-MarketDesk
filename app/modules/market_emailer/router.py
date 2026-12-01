@@ -23,6 +23,15 @@ class Watchlist(BaseModel):
         return sorted(set(normalized))
 
 
+class WatchlistUpdate(Watchlist):
+    @field_validator('symbols')
+    @classmethod
+    def enforce_limit(cls, symbols: list[str]) -> list[str]:
+        if len(symbols) > 3:
+            raise ValueError('Save up to 3 unique watchlist tickers.')
+        return symbols
+
+
 @router.get('/watchlist', response_model=Watchlist)
 def get_watchlist(response: Response):
     response.headers.update(HEADERS)
@@ -33,7 +42,7 @@ def get_watchlist(response: Response):
 
 
 @router.put('/watchlist', response_model=Watchlist)
-def put_watchlist(watchlist: Watchlist, response: Response):
+def put_watchlist(watchlist: WatchlistUpdate, response: Response):
     response.headers.update(HEADERS)
     try:
         return {'symbols': service.save_watchlist(watchlist.symbols)}

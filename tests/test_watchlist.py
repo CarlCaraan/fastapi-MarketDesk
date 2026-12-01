@@ -16,6 +16,10 @@ class WatchlistTests(unittest.TestCase):
             with patch('app.modules.auth.dependencies.get_session', return_value='Owner'), \
                  patch('app.modules.market_emailer.service.save_watchlist', side_effect=lambda symbols: symbols) as save:
                 self.assertEqual(client.put(route, json={'symbols': ['bad/ticker']}).status_code, 422)
+                self.assertEqual(client.put(route, json={'symbols': ['NVDA', 'SNDK', 'AAPL', 'AMD']}).status_code, 422)
                 save.assert_not_called()
-                self.assertEqual(client.put(route, json={'symbols': [' nvda ', 'SNDK', 'NVDA']}).json(),
-                                 {'symbols': ['NVDA', 'SNDK']})
+                self.assertEqual(client.put(route, json={'symbols': [' nvda ', 'SNDK', 'AAPL', 'NVDA']}).json(),
+                                 {'symbols': ['AAPL', 'NVDA', 'SNDK']})
+            with patch('app.modules.auth.dependencies.get_session', return_value='Owner'), \
+                 patch('app.modules.market_emailer.service.load_watchlist', return_value=['AAPL', 'AMD', 'NVDA', 'SNDK']):
+                self.assertEqual(client.get(route).json(), {'symbols': ['AAPL', 'AMD', 'NVDA', 'SNDK']})
