@@ -6,6 +6,11 @@ from main import app
 
 
 class WatchlistTests(unittest.TestCase):
+    def test_watchlist_is_documented_as_its_own_feature(self):
+        paths = app.openapi()['paths']
+        self.assertEqual(paths['/api/v1/market-emailer/watchlist']['get']['tags'], ['watchlist'])
+        self.assertEqual(paths['/api/v1/market-emailer/settings']['get']['tags'], ['market-emailer'])
+
     def test_watchlist_requires_session_and_validates_symbols(self):
         origin = 'http://localhost:5173'
         route = '/api/v1/market-emailer/watchlist'
@@ -14,12 +19,12 @@ class WatchlistTests(unittest.TestCase):
             self.assertEqual(client.get(route).status_code, 401)
             self.assertEqual(client.put(route, json={'symbols': []}).status_code, 401)
             with patch('app.modules.auth.dependencies.get_session', return_value='Owner'), \
-                 patch('app.modules.market_emailer.service.save_watchlist', side_effect=lambda symbols: symbols) as save:
+                 patch('app.modules.watchlist.service.save_watchlist', side_effect=lambda symbols: symbols) as save:
                 self.assertEqual(client.put(route, json={'symbols': ['bad/ticker']}).status_code, 422)
                 self.assertEqual(client.put(route, json={'symbols': ['NVDA', 'SNDK', 'AAPL', 'AMD']}).status_code, 422)
                 save.assert_not_called()
                 self.assertEqual(client.put(route, json={'symbols': [' nvda ', 'SNDK', 'AAPL', 'NVDA']}).json(),
                                  {'symbols': ['AAPL', 'NVDA', 'SNDK']})
             with patch('app.modules.auth.dependencies.get_session', return_value='Owner'), \
-                 patch('app.modules.market_emailer.service.load_watchlist', return_value=['AAPL', 'AMD', 'NVDA', 'SNDK']):
+                 patch('app.modules.watchlist.service.load_watchlist', return_value=['AAPL', 'AMD', 'NVDA', 'SNDK']):
                 self.assertEqual(client.get(route).json(), {'symbols': ['AAPL', 'AMD', 'NVDA', 'SNDK']})

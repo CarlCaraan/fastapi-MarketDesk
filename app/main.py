@@ -10,6 +10,8 @@ from app.modules.quotes.router import router as quotes_router
 from app.modules.portfolio.deposits.router import router as deposits_router
 from app.modules.portfolio.withdrawals.router import router as withdrawals_router
 from app.modules.market_emailer.router import router as market_emailer_router
+from app.modules.watchlist.router import router as watchlist_router
+from app.modules.news.router import router as news_router
 
 APP_VERSION = "0.1.0"
 
@@ -22,6 +24,8 @@ app.include_router(quotes_router)
 app.include_router(deposits_router)
 app.include_router(withdrawals_router)
 app.include_router(market_emailer_router)
+app.include_router(watchlist_router)
+app.include_router(news_router)
 
 
 @app.get("/health")

@@ -62,6 +62,10 @@ Start in [`app/main.py`](app/main.py): `include_router(...)` attaches each featu
 | Portfolio summaries and target endpoints | [`portfolio/router.py`](app/modules/portfolio/router.py), [`portfolio/service.py`](app/modules/portfolio/service.py) |
 | Gotrade PDF parser | [`reports/preview.py`](app/modules/reports/preview.py) |
 | Daily quote providers and cache | [`quotes/service.py`](app/modules/quotes/service.py) |
+| Saved ticker watchlist | [`watchlist/router.py`](app/modules/watchlist/router.py), [`schemas.py`](app/modules/watchlist/schemas.py), [`service.py`](app/modules/watchlist/service.py) |
+| Market news feed | [`news/router.py`](app/modules/news/router.py), [`service.py`](app/modules/news/service.py) |
+
+Watchlist has its own module and API docs group. The existing `GET` and `PUT /api/v1/market-emailer/watchlist` URL and stored JSON key are unchanged; no new migration is needed.
 
 Deposits and withdrawals are Portfolio submodules. Their public API paths stay `/api/v1/deposits` and `/api/v1/withdrawals`. For a withdrawal breakpoint, start at `return service.add_withdrawal(body)` in `app/modules/portfolio/withdrawals/router.py`. The linked account-value adjustment runs inside `write_withdrawal` in the adjacent `service.py`.
 
