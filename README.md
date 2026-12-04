@@ -20,6 +20,7 @@ Badge logos from [Simple Icons](https://simpleicons.org/).
 | python-dotenv | 1.2.4 | Local environment configuration |
 | argon2-cffi | 25.1.0 | Argon2id PIN hashing and verification |
 | pdfplumber | 0.11.11 | Extract trade rows from supported Gotrade PDF layouts |
+| Pillow | 13.0.0 | Validate uploaded technical-analysis chart images |
 | urllib.request | Python stdlib | Fetch public quote data without a separate HTTP dependency |
 | unittest / HTTPX2 | stdlib / 2.16.2 | API tests; database integration tests use a disposable PostgreSQL instance |
 | Git / GitHub | 2.56.1 / — | Source control and version tags |
@@ -44,6 +45,8 @@ Feature-based modular monolith: routers and Pydantic schemas handle HTTP, servic
 | `GET /api/v1/reports/history` | List saved scan and import events, newest first |
 | `GET /api/v1/portfolio` | Return saved trades, share balances, fees, and net cash history |
 | `GET /api/v1/daily-quote/{kind}` | Fetch a daily quote; `kind` is `bible` or `motivation` |
+| `GET`, `POST /api/v1/technical-analysis/patterns` | List saved chart patterns or create one |
+| `PUT`, `DELETE /api/v1/technical-analysis/patterns/{id}` | Replace or delete a saved chart pattern |
 | `GET /docs` | Interactive OpenAPI documentation |
 
 The owner row lives in `public.users`. The PIN is stored as an Argon2id hash, and PostgreSQL stores the attempt counter and session-token hashes. Five incorrect PIN attempts trigger a five-minute cooldown; a session lasts eight hours. The cookie uses `SameSite=Strict` and `Secure` over HTTPS. This PIN gate is intended for localhost only.
@@ -64,6 +67,7 @@ Start in [`app/main.py`](app/main.py): `include_router(...)` attaches each featu
 | Daily quote providers and cache | [`quotes/service.py`](app/modules/quotes/service.py) |
 | Saved ticker watchlist | [`watchlist/router.py`](app/modules/watchlist/router.py), [`schemas.py`](app/modules/watchlist/schemas.py), [`service.py`](app/modules/watchlist/service.py) |
 | Market news feed | [`news/router.py`](app/modules/news/router.py), [`service.py`](app/modules/news/service.py) |
+| Technical Analysis chart patterns | [`technical_analysis/router.py`](app/modules/technical_analysis/router.py), [`schemas.py`](app/modules/technical_analysis/schemas.py), [`service.py`](app/modules/technical_analysis/service.py) |
 
 Watchlist has its own module and API docs group. The existing `GET` and `PUT /api/v1/market-emailer/watchlist` URL and stored JSON key are unchanged; no new migration is needed.
 
@@ -121,6 +125,16 @@ Apply [`sql/008_market_emailer_settings.sql`](sql/008_market_emailer_settings.sq
 ## Daily quotes
 
 The signed-in frontend requests either a KJV verse from [Bible API](https://bible-api.com/) or an inspirational quote from [ZenQuotes](https://zenquotes.io/). The backend caches successful responses in memory per quote type and Philippine calendar day. It returns only quote text and attribution, never provider HTML, and sends no PIN, session, or portfolio details to the providers. When a provider is unavailable, the route returns `503` and the frontend can use its built-in fallback. No database migration or API key is needed for this feature.
+
+## Technical Analysis chart patterns
+
+Apply [`sql/010_technical_analysis_patterns.sql`](sql/010_technical_analysis_patterns.sql) as a database administrator against `marketdesk`. It adds a dedicated table and grants its CRUD permissions to `marketdesk_app`. The routes require an existing signed-in local browser session.
+
+`GET /api/v1/technical-analysis/patterns` returns an array ordered by name and ID. `POST` returns the saved row (`201`), including its generated UUID string. `PUT /api/v1/technical-analysis/patterns/{id}` replaces all editable fields and returns the saved row (`200`). `DELETE` on the same URL returns `204` with no body. Updating or deleting an unknown pattern returns `404`.
+
+Both `POST` and `PUT` need a nonblank `name` (up to 120 characters), a `category` of `bullish` or `bearish`, and an `image` with a base64 `data:image/png`, `data:image/jpeg`, or `data:image/webp` URL. The decoded raster must match its MIME type, be no larger than 1 MiB, and contain at most 16,777,216 pixels. SVG and remote URLs are not supported. Edits must resubmit the image, even when keeping the old one. `setup`, `confirmation`, and `invalidation` accept plain text up to 1,000 characters; `reference` accepts up to 300. Omitted text fields default to an empty string.
+
+To opt into the PostgreSQL test, provision an empty disposable database named `marketdesk_technical_analysis_test` with the usual owner table, apply migrations `001` and `010` as administrator, and seed the test owner (ID `1`) with the hash of fixture PIN `012345`. Point `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, and `DB_PASSWORD` at the disposable instance using the `marketdesk_app` role. Set `MARKETDESK_TEST_TECHNICAL_ANALYSIS_DB=1` and run `.\.venv\Scripts\python.exe -B -m unittest discover -s tests -p test_technical_analysis.py -v`. Do not enable this flag against a working database.
 
 ## Version 0.1.0 — Change Notes
 
