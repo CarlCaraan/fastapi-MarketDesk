@@ -22,6 +22,11 @@ TRADE = re.compile(
     rf'(buy|sell) ({NUMBER}) ([A-Z]{{3}}) ({NUMBER}) ({NUMBER}) '
     rf'commission:(?: ({NUMBER}))? ({NUMBER}) ([A-Za-z]{{3}} [0-9]{{1,2}}, [0-9]{{4}})', re.I
 )
+TRADE_WITHOUT_FEE = re.compile(
+    rf'(buy|sell) ({NUMBER}) ([A-Z]{{3}}) ({NUMBER}) ({NUMBER}) '
+    rf'({NUMBER}) ([A-Za-z]{{3}} [0-9]{{1,2}}, [0-9]{{4}})', re.I
+)
+TRADE_HEADER = ['GROSS NET', 'BUY/SELL QTY CURRENCY PRICE FEES TRADE DATE', 'AMOUNT AMOUNT']
 ORDER = re.compile(r'ORDER ID:\s*([a-zA-Z0-9-]{1,80})')
 SYMBOL = re.compile(r'SYMBOL:\s*([A-Z0-9][A-Z0-9.\-]{0,14})')
 # Bound how much is read and parsed per PDF.
@@ -44,6 +49,7 @@ class TradePreview(BaseModel):
     fees: Decimal
     gross: Decimal
     net: Decimal
+    fill_count: int = 1
     status: Literal['ready', 'needs_review', 'possible_duplicate'] = 'ready'
     warnings: list[str] = Field(default_factory=list)
 
@@ -85,53 +91,92 @@ def parse_pages(pages: list[str]) -> ReportPreview:
         symbols = [match[1] for _, line in block if (match := SYMBOL.fullmatch(line))]
         candidates = [(i, page, line) for i, (page, line) in enumerate(block)
                       if re.match(r'^(buy|sell)\b', line, re.I) and not line.upper().startswith('BUY/SELL')]
-        if not order or len(symbols) != 1 or len(candidates) != 1:
-            report.warnings.append(f'Page {block[0][0]}: trade block needs review; expected one symbol and one trade row.')
+        if not order or len(symbols) != 1 or not candidates or sum(
+            line.startswith('SYMBOL:') for _, line in block
+        ) != 1:
+            report.warnings.append(f'Page {block[0][0]}: trade block needs review; expected one order, one symbol, and at least one fill.')
             continue
-        i, page, line = candidates[0]
-        match = TRADE.fullmatch(line)
-        if not match:
-            report.warnings.append(f'Page {page}: trade row format not recognized; no values inferred.')
+        lines = [line.upper() for _, line in block]
+        candidate_indexes = {i for i, _, _ in candidates}
+        header_rows = {i + len(TRADE_HEADER) for i in range(len(lines))
+                       if lines[i:i + len(TRADE_HEADER)] == TRADE_HEADER}
+        if not header_rows <= candidate_indexes:
+            report.warnings.append(f'Page {block[0][0]}: expected a fill after the trade header; no partial order imported.')
             continue
-        side, quantity, currency, price, gross, fee, net, traded = match.groups()
-        # Read a wrapped fee only if the next line in this block is a number.
-        if fee is None and i + 1 < len(block) and re.fullmatch(NUMBER, block[i + 1][1]):
-            fee = block[i + 1][1]
-        if fee is None:
-            report.warnings.append(f'Page {page}: commission could not be read.')
+        fills = []
+        limits = [idx for idx, _, _ in candidates[1:]] + [len(block)]
+        for (i, page, line), limit in zip(candidates, limits):
+            try:
+                fills.append(parse_fill(order[1], symbols[0], page, line, block[i + 1:limit], i in header_rows))
+            except FillFormatError as error:
+                report.warnings.append(f'Page {page}: {error} No partial order imported.')
+                break
+            except (ValueError, InvalidOperation):
+                report.warnings.append(f'Page {page}: date or amount could not be validated. No partial order imported.')
+                break
+        if len(fills) != len(candidates):
             continue
-        try:
-            fee_amount = number(fee)
-            side = side.lower()
-            shares = number(quantity)
-            # Gotrade can print negative shares for sells. Store the magnitude;
-            # the side determines whether the portfolio adds or subtracts it.
-            if side == 'sell':
-                shares = abs(shares)
-            row = TradePreview(order_id=order[1], page=page, symbol=symbols[0], side=side,
-                               trade_date=datetime.strptime(traded, '%b %d, %Y').date(), currency=currency.upper(),
-                               quantity=shares, price=number(price), fees=abs(fee_amount),
-                               gross=number(gross), net=number(net))
-            # A buy is a cash outflow (negative); a sell is an inflow (positive).
-            # Allow one cent of rounding on gross; commission reduces net cash.
-            sign = -1 if row.side == 'buy' else 1
-            if row.currency != 'USD' or row.quantity <= 0 or row.price <= 0:
-                row.warnings.append('Unexpected currency, quantity, or price.')
-            if abs(row.gross * sign - row.quantity * row.price) > Decimal('0.01'):
-                row.warnings.append('Gross amount does not match quantity × price.')
-            if row.net != row.gross - row.fees or fee_amount > 0 or row.net * sign <= 0:
-                row.warnings.append('Net amount or commission sign did not reconcile.')
-            if not any(re.search(r'\bEquity executed\b', text, re.I) for _, text in block[i+1:]):
-                row.warnings.append('Executed equity status was not confirmed.')
-            if row.warnings:
-                # Parsed rows remain visible, but uncertain ones are not Ready.
-                row.status = 'needs_review'
-            report.trades.append(row)
-        except (ValueError, InvalidOperation):
-            report.warnings.append(f'Page {page}: date or amount could not be validated.')
+        first = fills[0]
+        if len(fills) == 1:
+            report.trades.append(first)
+        elif any(fill.warnings for fill in fills) or len({(fill.side, fill.currency, fill.trade_date) for fill in fills}) != 1:
+            report.warnings.append(f'Page {first.page}: split order needs review; fills are inconsistent or failed validation. No partial order imported.')
+        else:
+            # Sum signed cash as printed; weight execution prices by shares.
+            total = sum(fill.quantity for fill in fills)
+            report.trades.append(first.model_copy(update=dict(
+                fill_count=len(fills), quantity=total,
+                price=sum(fill.quantity * fill.price for fill in fills) / total,
+                gross=sum(fill.gross for fill in fills), fees=sum(fill.fees for fill in fills),
+                net=sum(fill.net for fill in fills),
+            )))
     if not markers:
         report.warnings.append('No supported trade confirmation blocks found. Scanned or other statement layouts need manual review.')
     return report
+
+
+class FillFormatError(ValueError):
+    """Safe preview warning for a fill we could not parse."""
+
+
+def parse_fill(order_id: str, symbol: str, page: int, line: str,
+               following: list[tuple[int, str]], known_header: bool) -> TradePreview:
+    match = TRADE.fullmatch(line)
+    if match:
+        side, quantity, currency, price, gross, fee, net, traded = match.groups()
+        # The caller passes only lines belonging to this fill, not the next fill.
+        if fee is None and following and re.fullmatch(NUMBER, following[0][1]):
+            fee = following[0][1]
+        if fee is None:
+            raise FillFormatError('Commission could not be read.')
+    elif known_header and (match := TRADE_WITHOUT_FEE.fullmatch(line)):
+        side, quantity, currency, price, gross, net, traded = match.groups()
+        if number(gross) != number(net) or (following and re.fullmatch(NUMBER, following[0][1])):
+            raise FillFormatError('Blank fee column did not reconcile.')
+        fee = '0'
+    else:
+        raise FillFormatError('Trade row format not recognized.')
+
+    fee_amount = number(fee)
+    side = side.lower()
+    shares = number(quantity)
+    # Gotrade prints negative sell shares; the side controls the portfolio sign.
+    row = TradePreview(order_id=order_id, page=page, symbol=symbol, side=side,
+                       trade_date=datetime.strptime(traded, '%b %d, %Y').date(), currency=currency.upper(),
+                       quantity=abs(shares) if side == 'sell' else shares, price=number(price),
+                       fees=abs(fee_amount), gross=number(gross), net=number(net))
+    sign = -1 if side == 'buy' else 1
+    if row.currency != 'USD' or row.quantity <= 0 or row.price <= 0:
+        row.warnings.append('Unexpected currency, quantity, or price.')
+    if abs(row.gross * sign - row.quantity * row.price) > Decimal('0.01'):
+        row.warnings.append('Gross amount does not match quantity × price.')
+    if row.net != row.gross - row.fees or fee_amount > 0 or row.net * sign <= 0:
+        row.warnings.append('Net amount or commission sign did not reconcile.')
+    if sum(bool(re.search(r'\bEquity executed\b', text, re.I)) for _, text in following) != 1:
+        row.warnings.append('Executed equity status was not confirmed.')
+    if row.warnings:
+        row.status = 'needs_review'
+    return row
 
 
 def read_pages(data: bytes) -> list[str]:

@@ -1,5 +1,6 @@
 import tempfile
 import unittest
+from decimal import Decimal
 from pathlib import Path
 from unittest.mock import patch
 
@@ -9,9 +10,45 @@ from main import app
 
 TRADES = ['ORDER ID: synthetic-order-1\nSYMBOL: XYZ\nGROSS NET',
           'buy 0.125000000 USD 80.000000 -10.00 commission: -10.25 Nov 01, 2026\n-0.25\nEquity executed principal']
+HEADER = 'GROSS NET\nBUY/SELL QTY CURRENCY PRICE FEES Trade Date\nAMOUNT AMOUNT\n'
+SPLIT_ORDER = [
+    'ORDER ID: synthetic-split\nSYMBOL: XYZ\n' + HEADER
+    + 'sell -1 USD 100.000000 100.00 100.00 Dec 03, 2026\nEquity executed agency',
+    HEADER + 'sell -0.5 USD 104.000000 52.00 commission: 51.75 Dec 03, 2026\n-0.25\nEquity executed principal',
+]
 
 
 class ReportPreviewTests(unittest.TestCase):
+    def test_split_order_across_pages_combines_validated_fills(self):
+        from app.modules.reports.preview import parse_pages
+        report = parse_pages(SPLIT_ORDER)
+        self.assertFalse(report.warnings)
+        self.assertEqual(len(report.trades), 1)
+        trade = report.trades[0]
+        self.assertEqual((trade.status, trade.fill_count, trade.quantity, trade.gross, trade.fees, trade.net),
+                         ('ready', 2, Decimal('1.5'), Decimal('152.00'), Decimal('0.25'), Decimal('151.75')))
+        self.assertAlmostEqual(trade.price, Decimal('101.333333333'), places=9)
+
+    def test_uncertain_fills_never_leave_a_partial_ready_order(self):
+        from app.modules.reports.preview import parse_pages
+        first, second = SPLIT_ORDER
+        cases = [
+            (first.replace(HEADER, ''), second),  # unrecognized missing-fee layout
+            (first.replace('100.00 100.00', '100.00 99.99'), second),
+            (first.replace('Equity executed', 'Cancelled'), second),
+            (first, second.replace('Dec 03', 'Dec 02')),
+            (first, second.replace('USD', 'CAD')),
+            (first, second.replace('sell', 'buy')),
+            (first, second + '\nSYMBOL: OTHER'),
+            (first, second.replace('sell -0.5', 'unknown -0.5')),
+            (first, second.replace('104.000000', 'unknown')),
+        ]
+        for pages in cases:
+            with self.subTest(pages=pages):
+                report = parse_pages(list(pages))
+                self.assertTrue(report.warnings or any(t.warnings for t in report.trades))
+                self.assertFalse(any(t.status == 'ready' for t in report.trades))
+
     def test_read_only_route_requires_session(self):
         with TestClient(app, base_url='http://localhost:5173', client=('127.0.0.1', 1234)) as client:
             response = client.post('/api/v1/reports/preview', headers={'Origin': 'http://localhost:5173', 'Sec-Fetch-Site': 'same-origin'})

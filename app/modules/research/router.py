@@ -1,0 +1,47 @@
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
+from fastapi.exceptions import RequestValidationError
+from fastapi.routing import APIRoute
+from sqlalchemy.exc import SQLAlchemyError
+
+from app.modules.auth.dependencies import HEADERS, require_local_session
+from app.modules.portfolio.service import snapshot
+from app.modules.watchlist.service import load_watchlist
+from . import service
+
+
+class PrivateRoute(APIRoute):
+    def get_route_handler(self):
+        handler = super().get_route_handler()
+
+        async def handle(request: Request):
+            try:
+                return await handler(request)
+            except RequestValidationError:
+                raise HTTPException(422, 'Invalid research request', headers=HEADERS) from None
+
+        return handle
+
+
+router = APIRouter(prefix='/api/v1/research', tags=['research'], route_class=PrivateRoute,
+                   dependencies=[Depends(require_local_session)])
+
+
+@router.post('/generate', max_body_size=2 * 1024**2)
+def generate(body: service.ResearchInput, response: Response):
+    response.headers.update(HEADERS)
+    try:
+        service.check_chart(body)
+    except ValueError:
+        raise HTTPException(422, 'Invalid chart image', headers=HEADERS) from None
+    try:
+        if any(row.symbol == body.ticker and row.shares > 0 for row in snapshot().holdings):
+            group = 'Current Holdings'
+        elif body.ticker in load_watchlist():
+            group = 'Watchlist'
+        else:
+            raise HTTPException(422, 'Choose a ticker from Holdings or Watchlist', headers=HEADERS)
+        return service.generate(body, group)
+    except service.ResearchUnavailable as error:
+        raise HTTPException(503, str(error), headers=HEADERS) from None
+    except (SQLAlchemyError, ValueError):
+        raise HTTPException(503, 'Research sources unavailable', headers=HEADERS) from None

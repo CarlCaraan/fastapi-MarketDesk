@@ -138,6 +138,20 @@ To opt into the PostgreSQL test, provision an empty disposable database named `m
 
 ## Version 0.1.0 — Change Notes
 
+- Added an experimental short-range check: prior 5-session swing levels buffered by 0.25× the simple mean of the prior 14 true ranges, the existing 1.5× relative-volume floor, and directionally aligned 20-session price return versus a sector ETF (Nasdaq profile mapping, SPY market fallback). It does not influence Ollama, the original 20-session decision, or its scores. Reproduce the technical-only historical comparison with `python -m scripts.research_backtest MSFT AMD WMT SNDK NVDA JPM XOM` from `BackEnd`.
+
+- AI Research returns deterministic Strong Buy / Strong Sell / Hold evidence percentages for assessable results. They sum to 100 and do not change any trade-signal requirement. Unavailable or short history is not scored.
+
+- AI Research keeps **Hold** for holdings without a confirmed direction. On watchlist-only tickers, an unconfirmed range break aligned with the daily trend is **Bullish Watch** or **Bearish Watch**; otherwise a neutral result is **No Setup**. These are research labels, not changes to the trade-signal rules.
+
+- AI Research returns **Limited History** for valid short daily histories. It reports the available comparison window and news, but withholds trade signals until at least 50 completed sessions are available.
+
+- AI Research uses completed Yahoo Finance daily OHLCV. The backend computes 20-/50-session moving averages, the previous 20-session range and relative volume, and rejects a directional signal that the daily evidence does not confirm. Missing/stale data is **Insufficient Data**, separate from **Hold**. A screenshot is optional; ticker news and scheduled market phase remain part of the review.
+
+- AI Research uses an authenticated local endpoint to review one saved holding or watchlist ticker with `qwen3.5:4b-q4_K_M`. It passes recent ticker RSS headlines/excerpts, Technical Analysis pattern notes, the optional chart, and the schedule phase from the workspace. Ollama must listen on `127.0.0.1:11434`; no cloud-model fallback, persisted charts, or trade execution.
+
+- Gotrade trade confirmation preview combines validated fills under one broker order ID, including fills on different pages. The preview shows the fill count and order totals; incomplete or inconsistent orders are not imported. The explicit import step and duplicate protection are unchanged.
+
 **Development baseline**, not a published release. `APP_VERSION` is defined in `app/main.py` and exposed through OpenAPI.
 
 | Area | Change notes | Verification |

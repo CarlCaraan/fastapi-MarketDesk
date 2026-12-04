@@ -6,3 +6,4 @@ python-dotenv==1.2.4
 argon2-cffi==25.1.0
 pdfplumber==0.11.11
 pillow==13.0.0
+tzdata==2026.6
