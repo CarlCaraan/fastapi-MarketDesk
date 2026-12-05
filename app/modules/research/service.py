@@ -16,7 +16,7 @@ from app.modules.technical_analysis.images import FORMATS, MAX_IMAGE_CHARS, MAX_
 from .candles import MINIMUM_RELATIVE_VOLUME, REQUIRED_SESSIONS
 from .market_data import load_daily
 
-MODEL = 'qwen3.5:4b-q4_K_M'
+MODEL = 'qwen3.5:9b-q4_K_M'
 OLLAMA_URL = 'http://127.0.0.1:11434/api/chat'
 _generation = Lock()
 
@@ -121,17 +121,22 @@ def run_ollama(context, image, examples=None):
             'relevant news with no clear material direction or mixed news, and unverified if no usable ticker news. '
             'Use null for news_index with neutral or unverified. Do not infer news direction from price movement alone.'
         )
+    return chat_json(context, instructions, schema, image, examples)
+
+
+def chat_json(context, instructions, schema, image, examples=None, *, timeout=150, num_predict=320):
+    """Send schema-constrained text and optional images to local Ollama only."""
     message = {'role': 'user', 'content': json.dumps(context, ensure_ascii=False)}
     if image:
         message['images'] = [image.split(',', 1)[1]]
         if examples:
             message['images'].append(examples)
     payload = {'model': MODEL, 'stream': False, 'think': False, 'format': schema.model_json_schema(),
-               'options': {'temperature': 0.1, 'num_ctx': 6144, 'num_predict': 320},
+               'options': {'temperature': 0.1, 'num_ctx': 6144, 'num_predict': num_predict},
                'messages': [{'role': 'system', 'content': instructions}, message]}
     request = Request(OLLAMA_URL, json.dumps(payload).encode(), {'Content-Type': 'application/json'})
     try:
-        with build_opener(ProxyHandler({}), NoRedirect()).open(request, timeout=150) as response:
+        with build_opener(ProxyHandler({}), NoRedirect()).open(request, timeout=timeout) as response:
             data = json.loads(response.read(128 * 1024))
         return schema.model_validate_json(data['message']['content']).model_dump()
     except HTTPError as error:

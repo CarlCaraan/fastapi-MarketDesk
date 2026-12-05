@@ -2,9 +2,11 @@ import re
 
 from pydantic import BaseModel, Field, field_validator
 
+MAX_WATCHLIST_TICKERS = 5
+
 
 class Watchlist(BaseModel):
-    # Keep existing lists readable even if saved before the three-ticker limit.
+    # Keep legacy lists readable independently of the current write limit.
     symbols: list[str] = Field(max_length=25)
 
     @field_validator('symbols')
@@ -20,6 +22,6 @@ class WatchlistUpdate(Watchlist):
     @field_validator('symbols')
     @classmethod
     def enforce_limit(cls, symbols: list[str]) -> list[str]:
-        if len(symbols) > 3:
-            raise ValueError('Save up to 3 unique watchlist tickers.')
+        if len(symbols) > MAX_WATCHLIST_TICKERS:
+            raise ValueError(f'Save up to {MAX_WATCHLIST_TICKERS} unique watchlist tickers.')
         return symbols

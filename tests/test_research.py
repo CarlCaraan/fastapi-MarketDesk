@@ -32,6 +32,7 @@ class ResearchTests(unittest.TestCase):
             opener.return_value.open.return_value.__enter__.return_value.read.return_value = reply
             result = service.generate(service.ResearchInput(**BODY, image=uri), 'Watchlist')
         payload = json.loads(opener.return_value.open.call_args.args[0].data)
+        self.assertEqual(payload['model'], 'qwen3.5:9b-q4_K_M')
         message = payload['messages'][1]
         self.assertEqual(len(message['images']), 2)
         self.assertEqual(b64decode(message['images'][0]), data.getvalue())

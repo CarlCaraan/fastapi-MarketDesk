@@ -6,7 +6,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from app.modules.auth.dependencies import HEADERS, require_local_session
 from app.modules.portfolio.service import snapshot
 from app.modules.watchlist.service import load_watchlist
-from . import service
+from . import chart_review, service
 
 
 class PrivateRoute(APIRoute):
@@ -28,6 +28,16 @@ router = APIRouter(prefix='/api/v1/research', tags=['research'], route_class=Pri
 
 @router.post('/generate', max_body_size=2 * 1024**2)
 def generate(body: service.ResearchInput, response: Response):
+    """Legacy readiness formula, retained for rollback and comparison."""
+    return run_research(body, response, service.generate)
+
+
+@router.post('/chart-review', max_body_size=2 * 1024**2)
+def review_chart(body: chart_review.ChartReviewInput, response: Response):
+    return run_research(body, response, chart_review.review)
+
+
+def run_research(body, response: Response, generate_result):
     response.headers.update(HEADERS)
     try:
         service.check_chart(body)
@@ -40,7 +50,7 @@ def generate(body: service.ResearchInput, response: Response):
             group = 'Watchlist'
         else:
             raise HTTPException(422, 'Choose a ticker from Holdings or Watchlist', headers=HEADERS)
-        return service.generate(body, group)
+        return generate_result(body, group)
     except service.ResearchUnavailable as error:
         raise HTTPException(503, str(error), headers=HEADERS) from None
     except (SQLAlchemyError, ValueError):

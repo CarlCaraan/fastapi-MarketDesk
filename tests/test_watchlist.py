@@ -21,10 +21,12 @@ class WatchlistTests(unittest.TestCase):
             with patch('app.modules.auth.dependencies.get_session', return_value='Owner'), \
                  patch('app.modules.watchlist.service.save_watchlist', side_effect=lambda symbols: symbols) as save:
                 self.assertEqual(client.put(route, json={'symbols': ['bad/ticker']}).status_code, 422)
-                self.assertEqual(client.put(route, json={'symbols': ['NVDA', 'SNDK', 'AAPL', 'AMD']}).status_code, 422)
+                self.assertEqual(client.put(route, json={'symbols': ['NVDA', 'SNDK', 'AAPL', 'AMD', 'ANT', 'MSFT']}).status_code, 422)
                 save.assert_not_called()
-                self.assertEqual(client.put(route, json={'symbols': [' nvda ', 'SNDK', 'AAPL', 'NVDA']}).json(),
-                                 {'symbols': ['AAPL', 'NVDA', 'SNDK']})
+                response = client.put(route, json={'symbols': [' nvda ', 'SNDK', 'AAPL', 'AMD', 'ANT', 'NVDA']})
+                self.assertEqual(response.status_code, 200)
+                self.assertEqual(response.json(), {'symbols': ['AAPL', 'AMD', 'ANT', 'NVDA', 'SNDK']})
+                save.assert_called_once_with(['AAPL', 'AMD', 'ANT', 'NVDA', 'SNDK'])
             with patch('app.modules.auth.dependencies.get_session', return_value='Owner'), \
                  patch('app.modules.watchlist.service.load_watchlist', return_value=['AAPL', 'AMD', 'NVDA', 'SNDK']):
                 self.assertEqual(client.get(route).json(), {'symbols': ['AAPL', 'AMD', 'NVDA', 'SNDK']})

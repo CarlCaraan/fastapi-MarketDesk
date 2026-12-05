@@ -136,7 +136,15 @@ Both `POST` and `PUT` need a nonblank `name` (up to 120 characters), a `category
 
 To opt into the PostgreSQL test, provision an empty disposable database named `marketdesk_technical_analysis_test` with the usual owner table, apply migrations `001` and `010` as administrator, and seed the test owner (ID `1`) with the hash of fixture PIN `012345`. Point `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, and `DB_PASSWORD` at the disposable instance using the `marketdesk_app` role. Set `MARKETDESK_TEST_TECHNICAL_ANALYSIS_DB=1` and run `.\.venv\Scripts\python.exe -B -m unittest discover -s tests -p test_technical_analysis.py -v`. Do not enable this flag against a working database.
 
-## Version 0.1.0 — Change Notes
+## Version 1.0.0 — Change Notes
+
+- Watchlist writes accept up to five unique normalized tickers instead of three. No migration is required.
+
+- Visual chart review accepts a partial resemblance when the screenshot shares distinctive pattern structure. No-match results are still supported, and visual similarity does not confirm a signal.
+
+- `POST /api/v1/research/chart-review` requires a valid screenshot and an explicit `chart_range`. The selected range is passed to local Qwen as context, not treated as the candle interval. The legacy formula endpoint is unchanged.
+
+- The AI Research button now calls the authenticated `POST /api/v1/research/chart-review`. Local Qwen 3.5 9B compares the chart with the pictured pattern inventory and selects recent ticker RSS leads. The response uses saved pattern metadata and source links, and separates pros from cons without giving an order or buy/sell verdict. The original daily-candle and readiness formula remains intact in `POST /api/v1/research/generate` (`app/modules/research/service.py`) for rollback; the new UI does not call it.
 
 - Added an experimental short-range check: prior 5-session swing levels buffered by 0.25× the simple mean of the prior 14 true ranges, the existing 1.5× relative-volume floor, and directionally aligned 20-session price return versus a sector ETF (Nasdaq profile mapping, SPY market fallback). It does not influence Ollama, the original 20-session decision, or its scores. Reproduce the technical-only historical comparison with `python -m scripts.research_backtest MSFT AMD WMT SNDK NVDA JPM XOM` from `BackEnd`.
 
@@ -148,11 +156,11 @@ To opt into the PostgreSQL test, provision an empty disposable database named `m
 
 - AI Research uses completed Yahoo Finance daily OHLCV. The backend computes 20-/50-session moving averages, the previous 20-session range and relative volume, and rejects a directional signal that the daily evidence does not confirm. Missing/stale data is **Insufficient Data**, separate from **Hold**. A screenshot is optional; ticker news and scheduled market phase remain part of the review.
 
-- AI Research uses an authenticated local endpoint to review one saved holding or watchlist ticker with `qwen3.5:4b-q4_K_M`. It passes recent ticker RSS headlines/excerpts, Technical Analysis pattern notes, the optional chart, and the schedule phase from the workspace. Ollama must listen on `127.0.0.1:11434`; no cloud-model fallback, persisted charts, or trade execution.
+- AI Research uses an authenticated local endpoint to review one saved holding or watchlist ticker with `qwen3.5:9b-q4_K_M`. It passes recent ticker RSS headlines/excerpts, Technical Analysis pattern notes, the optional chart, and the schedule phase from the workspace. Ollama must listen on `127.0.0.1:11434`; no cloud-model fallback, persisted charts, or trade execution.
 
 - Gotrade trade confirmation preview combines validated fills under one broker order ID, including fills on different pages. The preview shows the fill count and order totals; incomplete or inconsistent orders are not imported. The explicit import step and duplicate protection are unchanged.
 
-**Development baseline**, not a published release. `APP_VERSION` is defined in `app/main.py` and exposed through OpenAPI.
+**First release version.** `APP_VERSION` is defined in `app/main.py` and exposed through OpenAPI. This version number does not indicate that a GitHub release has been published.
 
 | Area | Change notes | Verification |
 | --- | --- | --- |
