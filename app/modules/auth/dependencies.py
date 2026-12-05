@@ -9,8 +9,7 @@ LOOPBACK = {"localhost", "127.0.0.1", "::1"}
 HEADERS = {"Cache-Control": "no-store"}
 
 
-def require_local_session(request: Request, session: str | None = Cookie(default=None, alias=COOKIE_NAME)):
-    """Dependency: patakbuhin muna ito bago ang route para ma-check ang request at session."""
+def require_local_browser(request: Request):
     origin = request.headers.get("origin")
     expected_origin = f"{request.url.scheme}://{request.url.netloc}"
     # Same-origin GET fetches normally omit Origin; writes still require it.
@@ -23,6 +22,11 @@ def require_local_session(request: Request, session: str | None = Cookie(default
         or request.headers.get("sec-fetch-site") != "same-origin"
     ):
         raise HTTPException(403, "Available only in a local browser", headers=HEADERS)
+
+
+def require_local_session(request: Request, session: str | None = Cookie(default=None, alias=COOKIE_NAME)):
+    """Dependency: patakbuhin muna ito bago ang route para ma-check ang request at session."""
+    require_local_browser(request)
     try:
         if not get_session(session):
             raise HTTPException(401, "Not signed in", headers=HEADERS)

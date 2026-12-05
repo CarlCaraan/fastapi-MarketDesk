@@ -33,6 +33,41 @@ class OwnerUnavailable(Exception):
     pass
 
 
+class OwnerAlreadyConfigured(Exception):
+    pass
+
+
+def owner_name() -> str | None:
+    with get_engine().connect() as db:
+        return repository.owner_name(db)
+
+
+def setup_owner(display_name: str, pin: str) -> tuple[str, str]:
+    if owner_name() is not None:
+        raise OwnerAlreadyConfigured
+    pin_hash = _hasher.hash(pin)
+    with get_engine().begin() as db:
+        # The singleton ID and ON CONFLICT prevent a competing setup from replacing the owner.
+        version = repository.insert_owner(db, display_name, pin_hash)
+        if version is None:
+            raise OwnerAlreadyConfigured
+        repository.save_attempt(db, 0, None)
+        token = token_urlsafe(32)
+        expires = datetime.now(timezone.utc) + timedelta(seconds=SESSION_SECONDS)
+        repository.insert_session(db, _digest(token), expires, version)
+    return token, display_name
+
+
+def rename_owner(token: str | None, display_name: str) -> str:
+    if not token or len(token) != 43:
+        raise SessionExpired
+    with get_engine().begin() as db:
+        if repository.lock_owner(db) is None or repository.find_session(db, _digest(token)) is None:
+            raise SessionExpired
+        repository.rename_owner(db, display_name)
+    return display_name
+
+
 class UnlockBlocked(Exception):
     def __init__(self, retry_after: int):
         self.retry_after = retry_after

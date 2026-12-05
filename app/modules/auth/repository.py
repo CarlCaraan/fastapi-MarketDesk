@@ -1,6 +1,21 @@
 from sqlalchemy import Connection, text
 
 
+def owner_name(db: Connection):
+    return db.execute(text('SELECT display_name FROM public.users WHERE id = 1')).scalar_one_or_none()
+
+
+def insert_owner(db: Connection, display_name: str, pin_hash: str):
+    return db.execute(text('''
+        INSERT INTO public.users (id, display_name, pin_hash) VALUES (1, :name, :pin_hash)
+        ON CONFLICT (id) DO NOTHING RETURNING pin_changed_at
+    '''), {'name': display_name, 'pin_hash': pin_hash}).scalar_one_or_none()
+
+
+def rename_owner(db: Connection, display_name: str):
+    db.execute(text('UPDATE public.users SET display_name = :name WHERE id = 1'), {'name': display_name})
+
+
 def lock_owner(db: Connection):
     """Read the owner and lock the attempt row until the transaction ends."""
     # Kunin muna ang lock. Pagkatapos ng paghihintay, bagong statement ang

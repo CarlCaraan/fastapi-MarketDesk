@@ -5,7 +5,7 @@ from argon2.exceptions import InvalidHashError, VerificationError
 from sqlalchemy.exc import SQLAlchemyError
 
 from . import schemas, service
-from .dependencies import COOKIE_NAME, HEADERS as NO_STORE, LOOPBACK
+from .dependencies import COOKIE_NAME, HEADERS as NO_STORE, LOOPBACK, require_local_browser
 
 
 class AuthRoute(APIRoute):
@@ -27,6 +27,34 @@ class AuthRoute(APIRoute):
 
 
 router = APIRouter(prefix="/api/v1/auth", tags=["auth"], route_class=AuthRoute)
+
+
+@router.get('/setup-status', response_model=schemas.SetupStatus)
+def setup_status(request: Request):
+    require_local_browser(request)
+    return {'display_name': service.owner_name()}
+
+
+@router.post('/setup', status_code=201, response_model=schemas.SessionResponse)
+def setup(body: schemas.SetupRequest, request: Request, response: Response):
+    require_local_browser(request)
+    try:
+        token, display_name = service.setup_owner(body.display_name, body.pin)
+    except service.OwnerAlreadyConfigured:
+        raise HTTPException(409, 'Workspace already set up', headers=NO_STORE) from None
+    response.set_cookie(COOKIE_NAME, token, max_age=service.SESSION_SECONDS, httponly=True,
+                        samesite='strict', secure=request.url.scheme == 'https')
+    return {'display_name': display_name}
+
+
+@router.patch('/profile', response_model=schemas.SessionResponse)
+def update_profile(body: schemas.ProfileRequest, request: Request,
+                   marketdesk_session: str | None = Cookie(default=None)):
+    require_local_browser(request)
+    try:
+        return {'display_name': service.rename_owner(marketdesk_session, body.display_name)}
+    except service.SessionExpired:
+        raise HTTPException(401, 'Not signed in', headers=NO_STORE) from None
 
 
 # Ang decorator ang nagpapaalam sa FastAPI kung aling HTTP request ang papasok dito.

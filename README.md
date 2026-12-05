@@ -75,7 +75,7 @@ Deposits and withdrawals are Portfolio submodules. Their public API paths stay `
 
 ## Run locally (Windows Command Prompt)
 
-Prerequisites: PostgreSQL with a `marketdesk` database, a `marketdesk_app` runtime role, and the owner table `public.users`. The runtime role needs access to the database and schema and SELECT on the owner table. On a fresh setup, apply [`001_auth.sql`](sql/001_auth.sql), [`002_portfolio.sql`](sql/002_portfolio.sql), and [`003_change_pin.sql`](sql/003_change_pin.sql) as a database administrator against `marketdesk`, not the default `postgres` database. If the owner record is missing, run `setup_pin.py` locally after installing requirements; do not rerun it to change an existing PIN.
+Prerequisites: PostgreSQL with a `marketdesk` database and a `marketdesk_app` runtime role. On a fresh database, apply the SQL files in numerical order starting with [`000_owner.sql`](sql/000_owner.sql) as a database administrator against `marketdesk`, not the default `postgres` database. Leave the owner row empty: the landing page collects a display name, a six-digit PIN, and its confirmation. On an existing installation, apply [`011_owner_profile.sql`](sql/011_owner_profile.sql) to enable display-name edits. This migration does not change the saved owner or PIN.
 
 ```cmd
 python -m venv .venv
