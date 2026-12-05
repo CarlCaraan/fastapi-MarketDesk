@@ -78,6 +78,21 @@ class ExpenseDatabaseTests(unittest.TestCase):
         self.assertEqual(self.list('2024-01'), [loan, rent])
         self.assertEqual(self.list('2024-02'), [{**rent, 'date': '2024-02-02'}])
 
+    def test_cutoff_runs_on_the_fifteenth_and_last_day_including_leap_year(self):
+        row = self.create(date='2024-01-16', repeat='semimonthly', end_date='2024-03-15')
+        self.assertEqual(row['date'], '2024-01-31')
+        self.assertEqual(row['start_date'], '2024-01-16')
+        self.assertEqual(self.list('2024-01'), [row])
+        self.assertEqual(self.list('2024-02'), [{**row, 'date': d} for d in ('2024-02-15', '2024-02-29')])
+        self.assertEqual(self.list('2024-03'), [{**row, 'date': '2024-03-15'}])
+        self.assertEqual(self.list('2024-04'), [])
+
+    def test_cutoff_rejects_end_before_first_occurrence(self):
+        response = self.client.post(URL, json={**ENTRY, 'date': '2024-01-16',
+                                    'repeat': 'semimonthly', 'end_date': '2024-01-30'}, headers=HEADERS)
+        self.assertEqual(response.status_code, 422)
+        self.assertIn('first cutoff', response.json()['detail'])
+
     def test_monthly_clamps_without_drifting_and_deletes_the_series(self):
         row = self.create(repeat='monthly', end_date='2024-03-31')
         self.assertEqual(self.list('2023-12'), [])

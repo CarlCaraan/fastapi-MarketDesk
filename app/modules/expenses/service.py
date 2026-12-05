@@ -20,6 +20,11 @@ def db_error():
 
 
 def create_expense(body: ExpenseInput):
+    first_occurrence = body.date
+    if body.repeat == 'semimonthly':
+        first_occurrence = body.date.replace(day=15 if body.date.day <= 15 else monthrange(body.date.year, body.date.month)[1])
+        if body.end_date is not None and body.end_date < first_occurrence:
+            raise HTTPException(422, 'End date must be on or after the first cutoff.', headers=HEADERS)
     try:
         with get_engine().begin() as db:
             row = db.execute(text('''
@@ -27,7 +32,7 @@ def create_expense(body: ExpenseInput):
                 VALUES (:id, :date, :description, :amount, :category, :repeat, :end_date)
                 RETURNING id, start_date, description, amount, category, repeat, end_date
             '''), dict(body.model_dump(), id=uuid4())).mappings().one()
-            return dict(row, date=row['start_date'])
+            return dict(row, date=first_occurrence)
     except (SQLAlchemyError, ValueError):
         raise db_error() from None
 
@@ -43,6 +48,10 @@ def occurrence_dates(start: date, end: date | None, repeat: Repeat, first: date,
         offset = (start - lower).days % step
         for days in range(offset, (upper - lower).days + 1, step):
             yield lower + timedelta(days=days)
+    elif repeat == 'semimonthly':
+        for day in (first.replace(day=15), last):
+            if lower <= day <= upper:
+                yield day
     elif repeat in MONTH_STEPS:
         offset = (first.year - start.year) * 12 + first.month - start.month
         if offset % MONTH_STEPS[repeat] == 0:

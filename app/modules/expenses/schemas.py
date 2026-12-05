@@ -8,7 +8,7 @@ from pydantic import BaseModel, Field, field_validator, model_validator
 
 
 Category = Literal['Food', 'Transport', 'Bills', 'Shopping', 'Loan', 'Rent', 'Other']
-Repeat = Literal['none', 'daily', 'weekly', 'monthly', 'quarterly', 'yearly']
+Repeat = Literal['none', 'daily', 'weekly', 'semimonthly', 'monthly', 'quarterly', 'yearly']
 
 
 class ExpenseInput(BaseModel):
