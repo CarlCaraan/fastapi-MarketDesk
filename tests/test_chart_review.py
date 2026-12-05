@@ -58,12 +58,12 @@ class ChartReviewTests(unittest.TestCase):
                 'published_at': datetime.now(timezone.utc), 'summary': 'Lower guidance was reported.'}
         with patch.object(chart_review, 'list_patterns', return_value=[row, {**row, 'image': ''}]), \
              patch.object(chart_review, 'snapshot', return_value={'articles': [news], 'unavailable_sources': []}), \
-             patch.object(chart_review, 'chat_json', return_value={
+             patch.object(chart_review, 'chat_json', side_effect=[{'ticker': 'TEST'}, {
                 'pattern_number': 1, 'visual_basis': 'A sharp drop followed by a narrow rising range.',
                 'similarity': 'partial',
                 'important_news': [1, 1, 9], 'pros': [{'text': 'Invalid citation.', 'evidence': 9}],
                 'cons': [{'text': 'Lower guidance may weigh on sentiment.', 'evidence': 1}],
-             }) as chat:
+             }]) as chat:
             result = chart_review.review(chart_review.ChartReviewInput(ticker='TEST', image=uri, chart_range='1D'), 'Watchlist')
         self.assertEqual(result['model'], 'qwen3.5:9b-q4_K_M')
         self.assertEqual((result['pattern']['id'], result['pattern']['name'], result['pattern']['category']),
@@ -101,8 +101,8 @@ class ChartReviewTests(unittest.TestCase):
             self.assertEqual(chart_review.ChartReviewInput(**body, chart_range=selected).chart_range, selected)
         with patch.object(chart_review, 'list_patterns', return_value=[]), \
              patch.object(chart_review, 'snapshot', return_value={'articles': [], 'unavailable_sources': []}), \
-             patch.object(chart_review, 'chat_json', return_value={'pattern_number': None, 'visual_basis': '',
-                 'important_news': [], 'pros': [], 'cons': []}) as chat:
+             patch.object(chart_review, 'chat_json', side_effect=[{'ticker': 'TEST'}, {'pattern_number': None, 'visual_basis': '',
+                 'important_news': [], 'pros': [], 'cons': []}]) as chat:
             result = chart_review.review(chart_review.ChartReviewInput(**body, chart_range='1TD'), 'Watchlist')
         self.assertEqual(chat.call_args.args[0]['chart_range'], '1TD')
         self.assertEqual(result['chart_range'], '1TD')
@@ -116,10 +116,10 @@ class ChartReviewTests(unittest.TestCase):
         candidate = {'pattern_number': 1, 'visual_basis': 'Two lows at the same level.', 'similarity': 'close'}
         with patch.object(chart_review, 'list_patterns', return_value=rows), \
              patch.object(chart_review, 'snapshot', return_value={'articles': [], 'unavailable_sources': ['Google News']}), \
-             patch.object(chart_review, 'chat_json', side_effect=[{'pattern_number': None, 'visual_basis': ''},
+             patch.object(chart_review, 'chat_json', side_effect=[{'ticker': 'TEST'}, {'pattern_number': None, 'visual_basis': ''},
                  candidate, {**candidate, 'important_news': [], 'pros': [], 'cons': []}]) as chat:
             result = chart_review.review(chart_review.ChartReviewInput(ticker='TEST', image=uri, chart_range='1D'), 'Watchlist')
-        self.assertEqual(chat.call_count, 3)
+        self.assertEqual(chat.call_count, 4)
         self.assertEqual(result['reference_picture_count'], 16)
         self.assertEqual(result['pattern']['id'], '15')
         self.assertEqual(result['news_status'], 'unavailable')

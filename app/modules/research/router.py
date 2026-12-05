@@ -51,6 +51,8 @@ def run_research(body, response: Response, generate_result):
         else:
             raise HTTPException(422, 'Choose a ticker from Holdings or Watchlist', headers=HEADERS)
         return generate_result(body, group)
+    except chart_review.ChartTickerError as error:
+        raise HTTPException(422, str(error), headers=HEADERS) from None
     except service.ResearchUnavailable as error:
         raise HTTPException(503, str(error), headers=HEADERS) from None
     except (SQLAlchemyError, ValueError):
