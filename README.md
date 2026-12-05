@@ -136,6 +136,14 @@ Both `POST` and `PUT` need a nonblank `name` (up to 120 characters), a `category
 
 To opt into the PostgreSQL test, provision an empty disposable database named `marketdesk_technical_analysis_test` with the usual owner table, apply migrations `001` and `010` as administrator, and seed the test owner (ID `1`) with the hash of fixture PIN `012345`. Point `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, and `DB_PASSWORD` at the disposable instance using the `marketdesk_app` role. Set `MARKETDESK_TEST_TECHNICAL_ANALYSIS_DB=1` and run `.\.venv\Scripts\python.exe -B -m unittest discover -s tests -p test_technical_analysis.py -v`. Do not enable this flag against a working database.
 
+## Version 1.0.1 — Change Notes
+
+- **Owner setup and profile:** The local landing page can check whether an owner exists and create the first owner with a display name and confirmed six-digit PIN. The PIN is stored only as an Argon2id hash, and setup cannot overwrite an existing owner. Signed-in owners can update their display name without changing their PIN.
+- **Database setup:** Fresh databases start with [`000_owner.sql`](sql/000_owner.sql). Existing databases need [`011_owner_profile.sql`](sql/011_owner_profile.sql) for display-name edits. The migration grants permissions without replacing the owner or PIN.
+- **AI Research:** Local chart review reads the ticker from the screenshot without being given the selected ticker, then rejects mismatches or unreadable headers before looking up news or matching patterns. The legacy research formula is unchanged.
+
+`APP_VERSION` is defined in `app/main.py` and exposed through OpenAPI. This is an app version update, not a GitHub release announcement.
+
 ## Version 1.0.0 — Change Notes
 
 - Watchlist writes accept up to five unique normalized tickers instead of three. No migration is required.
