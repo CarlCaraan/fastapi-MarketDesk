@@ -22,6 +22,7 @@ class PrivateRoute(APIRoute):
         return handle
 
 
+# Kailangan ng valid local session bago makapasok sa alinmang research endpoint.
 router = APIRouter(prefix='/api/v1/research', tags=['research'], route_class=PrivateRoute,
                    dependencies=[Depends(require_local_session)])
 
@@ -32,24 +33,33 @@ def generate(body: service.ResearchInput, response: Response):
     return run_research(body, response, service.generate)
 
 
+# Dito tumatawag ang Generate button: POST /api/v1/research/chart-review.
+# May 2 MiB na limit ang buong request para hindi sobrang laki ng screenshot payload.
 @router.post('/chart-review', max_body_size=2 * 1024**2)
 def review_chart(body: chart_review.ChartReviewInput, response: Response):
+    # FastAPI ang unang nagva-validate ng ticker, image, at chart range gamit ang input schema.
+    # Ipinapasa ang chart_review.review bilang function; tatawagin lang ito pagkatapos ng checks sa ibaba.
     return run_research(body, response, chart_review.review)
 
 
 def run_research(body, response: Response, generate_result):
     response.headers.update(HEADERS)
     try:
+        # I-check muna kung valid na image ang ipinasa bago kumuha ng data o tumawag sa AI.
         service.check_chart(body)
     except ValueError:
         raise HTTPException(422, 'Invalid chart image', headers=HEADERS) from None
     try:
+        # Current Holdings ang priority kung nasa holdings at watchlist ang ticker.
         if any(row.symbol == body.ticker and row.shares > 0 for row in snapshot().holdings):
             group = 'Current Holdings'
         elif body.ticker in load_watchlist():
             group = 'Watchlist'
         else:
             raise HTTPException(422, 'Choose a ticker from Holdings or Watchlist', headers=HEADERS)
+        # Para sa chart-review, dito na papasok sa chart_review.review():
+        # gamitin ang local Ollama para basahin ang ticker sa screenshot,
+        # tapos i-review ang chart kasama ang nakuhang patterns at news.
         return generate_result(body, group)
     except chart_review.ChartTickerError as error:
         raise HTTPException(422, str(error), headers=HEADERS) from None
