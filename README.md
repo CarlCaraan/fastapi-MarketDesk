@@ -6,4 +6,9 @@
 
 The API for MarketDesk, a personal investing and stock research workspace.
 
-Built with Python, FastAPI, PostgreSQL, and SQLAlchemy.
+![Python](docs/badges/python.svg)
+![FastAPI](docs/badges/fastapi.svg)
+![PostgreSQL](docs/badges/postgresql.svg)
+![SQLAlchemy](docs/badges/sqlalchemy.svg)
+
+Tech logos from [Simple Icons](https://simpleicons.org/).
