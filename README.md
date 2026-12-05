@@ -5,7 +5,7 @@
 ![PostgreSQL](docs/badges/postgresql.svg)
 ![SQLAlchemy](docs/badges/sqlalchemy.svg)
 
-MarketDesk’s local API handles PIN access, Gotrade PDF imports, portfolio summaries, and daily quotes. It does not execute trades. Stock market research and LLM-assisted analysis are planned. See the [React frontend](https://github.com/CarlCaraan/reactjs-MarketDesk).
+MarketDesk’s local API handles stock news, watchlists, Gotrade PDF imports, portfolio calculations, and chart research powered by local retrieval-augmented generation (RAG). It does not execute trades. See the [React frontend](https://github.com/CarlCaraan/reactjs-MarketDesk).
 
 ## Tech stack
 
@@ -21,11 +21,12 @@ Badge logos from [Simple Icons](https://simpleicons.org/).
 | argon2-cffi | 25.1.0 | Argon2id PIN hashing and verification |
 | pdfplumber | 0.11.11 | Extract trade rows from supported Gotrade PDF layouts |
 | Pillow | 13.0.0 | Validate uploaded technical-analysis chart images |
-| urllib.request | Python stdlib | Fetch public quote data without a separate HTTP dependency |
+| urllib.request | Python stdlib | Fetch public data and call the local Ollama API |
+| Ollama / Qwen | 0.40.21 / `qwen3.5:9b-q4_K_M` | Local text and image inference for chart research |
 | unittest / HTTPX2 | stdlib / 2.16.2 | API tests; database integration tests use a disposable PostgreSQL instance |
 | Git / GitHub | 2.56.1 / — | Source control and version tags |
 
-**Planned:** Alembic for managed migrations and Ollama for local LLM workflows. They are not integrated into MarketDesk yet.
+Database changes are managed with numbered SQL scripts in [`sql/`](sql/); Alembic is not integrated.
 
 ## Architecture and authentication
 
@@ -35,6 +36,8 @@ Feature-based modular monolith: routers and Pydantic schemas handle HTTP, servic
 | --- | --- |
 | `GET /health` | API liveness |
 | `GET /health/db` | Read-only PostgreSQL connection check |
+| `GET /api/v1/auth/setup-status`, `POST /api/v1/auth/setup` | Check first-run status and create the local owner |
+| `PATCH /api/v1/auth/profile` | Update the signed-in owner's display name |
 | `POST /api/v1/auth/unlock` | Verify a six-digit PIN and issue an HttpOnly session cookie |
 | `GET /api/v1/auth/session` | Validate the active session |
 | `POST /api/v1/auth/change-pin` | Verify the current PIN, save a new hash, and revoke all sessions (signed-in local browser only) |
@@ -44,9 +47,13 @@ Feature-based modular monolith: routers and Pydantic schemas handle HTTP, servic
 | `POST /api/v1/reports/import` | Re-scan PDFs and save ready trades without duplicates |
 | `GET /api/v1/reports/history` | List saved scan and import events, newest first |
 | `GET /api/v1/portfolio` | Return saved trades, share balances, fees, and net cash history |
+| `GET /api/v1/news` | Recent RSS headlines, optionally filtered by ticker |
+| `GET`, `PUT /api/v1/market-emailer/watchlist` | Read or save the watchlist; writes allow up to five unique tickers |
+| `POST /api/v1/research/chart-review` | Review a screenshot against saved patterns and recent ticker news |
+| `POST /api/v1/research/generate` | Legacy daily-candle and readiness analysis; not called by the current UI |
 | `GET /api/v1/daily-quote/{kind}` | Fetch a daily quote; `kind` is `bible` or `motivation` |
 | `GET`, `POST /api/v1/technical-analysis/patterns` | List saved chart patterns or create one |
-| `PUT`, `DELETE /api/v1/technical-analysis/patterns/{id}` | Replace or delete a saved chart pattern |
+| `PUT`, `DELETE /api/v1/technical-analysis/patterns/{id}` | Replace or delete a custom chart pattern |
 | `GET /docs` | Interactive OpenAPI documentation |
 
 The owner row lives in `public.users`. The PIN is stored as an Argon2id hash, and PostgreSQL stores the attempt counter and session-token hashes. Five incorrect PIN attempts trigger a five-minute cooldown; a session lasts eight hours. The cookie uses `SameSite=Strict` and `Secure` over HTTPS. This PIN gate is intended for localhost only.
@@ -68,6 +75,7 @@ Start in [`app/main.py`](app/main.py): `include_router(...)` attaches each featu
 | Saved ticker watchlist | [`watchlist/router.py`](app/modules/watchlist/router.py), [`schemas.py`](app/modules/watchlist/schemas.py), [`service.py`](app/modules/watchlist/service.py) |
 | Market news feed | [`news/router.py`](app/modules/news/router.py), [`service.py`](app/modules/news/service.py) |
 | Technical Analysis chart patterns | [`technical_analysis/router.py`](app/modules/technical_analysis/router.py), [`schemas.py`](app/modules/technical_analysis/schemas.py), [`service.py`](app/modules/technical_analysis/service.py) |
+| Local RAG chart review | [`research/router.py`](app/modules/research/router.py) → [`chart_review.py`](app/modules/research/chart_review.py) → [`service.py`](app/modules/research/service.py) |
 
 Watchlist has its own module and API docs group. The existing `GET` and `PUT /api/v1/market-emailer/watchlist` URL and stored JSON key are unchanged; no new migration is needed.
 
@@ -130,11 +138,25 @@ The signed-in frontend requests either a KJV verse from [Bible API](https://bibl
 
 Apply [`sql/010_technical_analysis_patterns.sql`](sql/010_technical_analysis_patterns.sql) as a database administrator against `marketdesk`. It adds a dedicated table and grants its CRUD permissions to `marketdesk_app`. The routes require an existing signed-in local browser session.
 
-`GET /api/v1/technical-analysis/patterns` returns an array ordered by name and ID. `POST` returns the saved row (`201`), including its generated UUID string. `PUT /api/v1/technical-analysis/patterns/{id}` replaces all editable fields and returns the saved row (`200`). `DELETE` on the same URL returns `204` with no body. Updating or deleting an unknown pattern returns `404`.
+`GET /api/v1/technical-analysis/patterns` returns an array ordered by name and ID. `POST` returns the saved row (`201`), including its generated UUID string. `PUT /api/v1/technical-analysis/patterns/{id}` replaces editable fields on a custom pattern (`200`); `DELETE` returns `204`. System defaults are read-only (`403`). Updating or deleting an unknown pattern returns `404`.
 
 Both `POST` and `PUT` need a nonblank `name` (up to 120 characters), a `category` of `bullish` or `bearish`, and an `image` with a base64 `data:image/png`, `data:image/jpeg`, or `data:image/webp` URL. The decoded raster must match its MIME type, be no larger than 1 MiB, and contain at most 16,777,216 pixels. SVG and remote URLs are not supported. Edits must resubmit the image, even when keeping the old one. `setup`, `confirmation`, and `invalidation` accept plain text up to 1,000 characters; `reference` accepts up to 300. Omitted text fields default to an empty string.
 
 To opt into the PostgreSQL test, provision an empty disposable database named `marketdesk_technical_analysis_test` with the usual owner table, apply migrations `001` and `010` as administrator, and seed the test owner (ID `1`) with the hash of fixture PIN `012345`. Point `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, and `DB_PASSWORD` at the disposable instance using the `marketdesk_app` role. Set `MARKETDESK_TEST_TECHNICAL_ANALYSIS_DB=1` and run `.\.venv\Scripts\python.exe -B -m unittest discover -s tests -p test_technical_analysis.py -v`. Do not enable this flag against a working database.
+
+## Local RAG chart review
+
+Install [Ollama](https://ollama.com/download/windows), start it locally, and download the configured model once:
+
+```cmd
+ollama pull qwen3.5:9b-q4_K_M
+```
+
+1. The authenticated `POST /api/v1/research/chart-review` accepts one saved holding or watchlist ticker, a screenshot, and a chart range. The API checks that the screenshot identifies the selected ticker.
+2. The backend retrieves chart examples from PostgreSQL and recent ticker headlines or excerpts from RSS. It arranges pattern images into numbered sheets; news is ranked by title keywords and recency. There are no embeddings, vector searches, or vector database in this flow.
+3. The backend sends the screenshot, reference images, and news context to Ollama at `127.0.0.1:11434`. It resolves the model's selected indices against the retrieved evidence and returns saved pattern details, source links, and pros and cons. A no-match result is valid; the endpoint does not produce a trade verdict.
+
+Inference stays local with no cloud fallback, and research screenshots are not persisted. News retrieval still requires network access. The legacy daily-candle formula remains available at `/api/v1/research/generate`.
 
 ## Version 1.0.2 — Change Notes
 
@@ -174,13 +196,17 @@ To opt into the PostgreSQL test, provision an empty disposable database named `m
 
 **First release version.** `APP_VERSION` is defined in `app/main.py` and exposed through OpenAPI. This version number does not indicate that a GitHub release has been published.
 
-| Area | Change notes | Verification |
+## Current features and verification
+
+| Area | Implemented | Verification |
 | --- | --- | --- |
-| API | Feature-based structure, health endpoints, and PostgreSQL configuration | API tests passed |
-| Database | Scoped app role, existing single-owner row, and separate attempt and session tables | Schema verified locally |
-| Authentication | Local PIN bootstrap, Argon2id, database-backed cooldown, HttpOnly sessions, and PIN change with session revocation | API and browser flow tested against temporary PostgreSQL |
-| Portfolio | Gotrade preview and idempotent import, saved transactions, cash history, and share balances | Tested against temporary PostgreSQL |
-| Daily quotes | Bible API and ZenQuotes, Manila-day cache, and generic provider errors | Both providers and fallback verified through the browser |
-| AI / research | Stock news, LLM-assisted research, and learning goals | Planned |
+| API and database | Feature-based routes, health checks, numbered SQL migrations, and scoped PostgreSQL role | API suite; database integration tests require a disposable database |
+| Authentication | First-run owner setup, editable display name, Argon2id PINs, cooldown, and HttpOnly sessions | Owner setup/profile, PIN, and session tests |
+| Portfolio | Gotrade split-fill parsing, explicit preview/import, duplicate protection, holdings, cash ledger, and shared target | Parser, import, and portfolio calculation tests |
+| Watchlist and news | Five unique saved tickers and recent ticker or market RSS headlines | Watchlist limit and news API tests |
+| Technical Analysis | Saved pattern images and notes, with read-only system defaults | Image validation and default-pattern protection tests |
+| AI Research | Local Ollama RAG chart review with validated pattern and news references; separate legacy readiness route | Chart review and research API tests; model inference is separate from mocked API tests |
+| Market Emailer | Shared briefing settings and holdings/watchlist inputs; Apps Script runs delivery | Settings API tests; FastAPI does not send email |
+| Daily quotes | Bible API and ZenQuotes with a Philippine-day cache | Quote-provider and failure handling tests |
 
 Use `MAJOR.MINOR.PATCH` for app metadata and `vMAJOR.MINOR.PATCH` for verified release tags. Frontend and backend releases are independent.
