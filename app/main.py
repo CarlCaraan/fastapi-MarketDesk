@@ -8,6 +8,7 @@ from app.modules.reports.router import router as reports_router
 from app.modules.portfolio.router import router as portfolio_router
 from app.modules.quotes.router import router as quotes_router
 from app.modules.portfolio.deposits.router import router as deposits_router
+from app.modules.expenses.router import router as expenses_router
 from app.modules.portfolio.withdrawals.router import router as withdrawals_router
 from app.modules.market_emailer.router import router as market_emailer_router
 from app.modules.watchlist.router import router as watchlist_router
@@ -15,7 +16,7 @@ from app.modules.news.router import router as news_router
 from app.modules.technical_analysis.router import router as technical_analysis_router
 from app.modules.research.router import router as research_router
 
-APP_VERSION = "1.0.2"
+APP_VERSION = "1.0.3"
 
 # Gumawa ng FastAPI app, tapos ikabit ang routes ng bawat feature.
 app = FastAPI(title="Market Desk API", version=APP_VERSION)
@@ -24,6 +25,7 @@ app.include_router(reports_router)
 app.include_router(portfolio_router)
 app.include_router(quotes_router)
 app.include_router(deposits_router)
+app.include_router(expenses_router)
 app.include_router(withdrawals_router)
 app.include_router(market_emailer_router)
 app.include_router(watchlist_router)
