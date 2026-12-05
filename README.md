@@ -136,6 +136,10 @@ Both `POST` and `PUT` need a nonblank `name` (up to 120 characters), a `category
 
 To opt into the PostgreSQL test, provision an empty disposable database named `marketdesk_technical_analysis_test` with the usual owner table, apply migrations `001` and `010` as administrator, and seed the test owner (ID `1`) with the hash of fixture PIN `012345`. Point `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, and `DB_PASSWORD` at the disposable instance using the `marketdesk_app` role. Set `MARKETDESK_TEST_TECHNICAL_ANALYSIS_DB=1` and run `.\.venv\Scripts\python.exe -B -m unittest discover -s tests -p test_technical_analysis.py -v`. Do not enable this flag against a working database.
 
+## Version 1.0.2 — Change Notes
+
+- Aligned the API version with the frontend release. The market schedule dialog is a frontend-only change; no API or database changes are required for this update.
+
 ## Version 1.0.1 — Change Notes
 
 - **Owner setup and profile:** The local landing page can check whether an owner exists and create the first owner with a display name and confirmed six-digit PIN. The PIN is stored only as an Argon2id hash, and setup cannot overwrite an existing owner. Signed-in owners can update their display name without changing their PIN.
