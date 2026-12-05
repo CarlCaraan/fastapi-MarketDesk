@@ -23,7 +23,7 @@ class CandleTests(unittest.TestCase):
              patch.object(service, 'run_ollama', return_value={'indicator': 'Sell', 'explanation': 'Sell now.'}) as model:
             result = service.generate(service.ResearchInput(ticker='XYZ', market_phase='regular'), 'Watchlist')
         self.assertEqual(result['indicator'], 'Limited History')
-        self.assertNotIn('evidence_scores', result)
+        self.assertNotIn('readiness', result)
         facts = result['daily_technical']
         self.assertEqual((facts['session_count'], facts['required_sessions'], facts['close'], facts['prior_sessions']), (10, 50, 109, 9))
         self.assertIsNone(facts['sma50'])
@@ -70,5 +70,5 @@ class CandleTests(unittest.TestCase):
             result = service.generate(service.ResearchInput(ticker='XYZ', market_phase='overnight'), 'Watchlist')
         model.assert_not_called()
         self.assertEqual(result['indicator'], 'Insufficient Data')
-        self.assertNotIn('evidence_scores', result)
+        self.assertNotIn('readiness', result)
         self.assertIn('daily candles', result['explanation'])

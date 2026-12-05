@@ -34,6 +34,8 @@ class HeadlineSelection(BaseModel, extra='forbid'):
 class Assessment(BaseModel):
     indicator: Literal['Strong Buy', 'Hold', 'Sell', 'Insufficient Data']
     explanation: str = Field(min_length=1, max_length=750)
+    news_direction: Literal['positive', 'negative', 'neutral', 'unverified']
+    news_index: int | None = Field(ge=0, le=4, strict=True)
 
 
 class ResearchUnavailable(Exception):
@@ -113,7 +115,11 @@ def run_ollama(context, image, examples=None):
             ' Strong Buy requires a volume-confirmed breakout in an uptrend plus material positive ticker news; '
             'Sell requires a volume-confirmed breakdown in a downtrend plus material negative ticker news. '
             'Use Hold if there is sufficient evidence but the setup is mixed or not confirmed. Use Insufficient Data '
-            'if the supplied news does not establish any ticker-specific context, or material evidence cannot be verified.'
+            'if the supplied news does not establish any ticker-specific context, or material evidence cannot be verified. '
+            'Classify news_direction independently from the chart, even when the indicator is Hold. Choose positive or '
+            'negative only for material ticker-specific news, and give its zero-based news_index. Choose neutral for '
+            'relevant news with no clear material direction or mixed news, and unverified if no usable ticker news. '
+            'Use null for news_index with neutral or unverified. Do not infer news direction from price movement alone.'
         )
     message = {'role': 'user', 'content': json.dumps(context, ensure_ascii=False)}
     if image:
@@ -192,8 +198,16 @@ def generate(body: ResearchInput, group: str):
         actual = (technical['trend'], technical['range_signal'])
         signal = result['indicator']
         model_explanation = result['explanation']
+        news_direction = result.get('news_direction')
+        news_index = result.get('news_index')
+        has_citation = type(news_index) is int and 0 <= news_index < len(news)
+        directional_news = news_direction in ('positive', 'negative') and has_citation
+        news_usable = news_direction == 'neutral' or directional_news
+        expected_news = {'Strong Buy': 'positive', 'Sell': 'negative'}
         if signal in permitted and (not technical['volume_confirmed'] or permitted[signal] != actual):
             result = {'indicator': 'Hold', 'explanation': 'The completed daily candle did not confirm the proposed direction with trend, range and volume. Wait for confirmation.'}
+        elif signal in permitted and (not directional_news or news_direction != expected_news[signal]):
+            result = {'indicator': 'Hold', 'explanation': 'The technical checks passed, but material news with a supporting source did not confirm the proposed direction.'}
         if result['indicator'] == 'Hold' and group == 'Watchlist':
             watch = {permitted['Strong Buy']: 'Bullish Watch', permitted['Sell']: 'Bearish Watch'}.get(actual)
             if watch:
@@ -213,18 +227,21 @@ def generate(body: ResearchInput, group: str):
             details['confirmation'] = {'breakout_above': high, 'breakdown_below': low,
                                        'minimum_relative_volume': MINIMUM_RELATIVE_VOLUME}
         if result['indicator'] != 'Insufficient Data':
-            # Evidence points, not calibrated probabilities. Only an accepted signal earns the review bonus.
-            scores = {}
-            for key, direction in (('strong_buy', 'Strong Buy'), ('strong_sell', 'Sell')):
-                trend, range_break = permitted[direction]
-                aligned_close = actual[1] == range_break
-                scores[key] = 15 * sum((actual[0] == trend, aligned_close,
-                                         aligned_close and technical['volume_confirmed']))
-                if result['indicator'] == direction:
-                    scores[key] += 35
-            scores['hold'] = 100 - sum(scores.values())
-            details['evidence_scores'] = scores
-        return {**details, **model_details, **result}
+            if not news_usable:
+                details['readiness_unavailable'] = 'Readiness not scored: the news check lacks usable ticker evidence.'
+            else:
+                readiness = {'news_source_index': news_index if directional_news else None, 'review_pending': False}
+                for side, direction in (('buy', 'Strong Buy'), ('sell', 'Sell')):
+                    trend, range_break = permitted[direction]
+                    checks = {'daily_close': actual[1] == range_break, 'trend': actual[0] == trend,
+                              'volume': technical['volume_confirmed'], 'news': news_direction == expected_news[direction]}
+                    # Do not show full readiness when the broader review still withheld the signal.
+                    if all(checks.values()) and result['indicator'] != direction:
+                        checks['news'] = False
+                        readiness['review_pending'] = True
+                    readiness[side] = {'percentage': 25 * sum(checks.values()), 'checks': checks}
+                details['readiness'] = readiness
+        return {**details, **model_details, 'indicator': result['indicator'], 'explanation': result['explanation']}
     finally:
         _generation.release()
 

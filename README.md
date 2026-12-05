@@ -140,7 +140,7 @@ To opt into the PostgreSQL test, provision an empty disposable database named `m
 
 - Added an experimental short-range check: prior 5-session swing levels buffered by 0.25× the simple mean of the prior 14 true ranges, the existing 1.5× relative-volume floor, and directionally aligned 20-session price return versus a sector ETF (Nasdaq profile mapping, SPY market fallback). It does not influence Ollama, the original 20-session decision, or its scores. Reproduce the technical-only historical comparison with `python -m scripts.research_backtest MSFT AMD WMT SNDK NVDA JPM XOM` from `BackEnd`.
 
-- AI Research returns deterministic Strong Buy / Strong Sell / Hold evidence percentages for assessable results. They sum to 100 and do not change any trade-signal requirement. Unavailable or short history is not scored.
+- AI Research returns independent **Buy Readiness** and **Sell Readiness** percentages, 25 points per completed-close, trend, volume, and news/full-review check. A directional news claim must point to a supplied headline. Unavailable evidence or short history is not scored; the verdict and experimental setup remain separate.
 
 - AI Research keeps **Hold** for holdings without a confirmed direction. On watchlist-only tickers, an unconfirmed range break aligned with the daily trend is **Bullish Watch** or **Bearish Watch**; otherwise a neutral result is **No Setup**. These are research labels, not changes to the trade-signal rules.
 

@@ -23,7 +23,8 @@ class ResearchTests(unittest.TestCase):
         uri = 'data:image/png;base64,' + b64encode(data.getvalue()).decode()
         refs = [{'name': 'Double Bottom', 'category': 'bullish', 'image': uri},
                 {'name': 'Bad image', 'category': 'bearish', 'image': 'not an image'}]
-        reply = json.dumps({'message': {'content': json.dumps({'indicator': 'Hold', 'explanation': 'Wait for confirmation.'})}}).encode()
+        reply = json.dumps({'message': {'content': json.dumps({'indicator': 'Hold', 'explanation': 'Wait for confirmation.',
+                                                              'news_direction': 'neutral', 'news_index': None})}}).encode()
         with patch.object(service, 'snapshot', return_value={'articles': [NEWS]}), \
              patch.object(service, 'load_daily', return_value=TECH), \
              patch.object(service, 'pattern_references', return_value=refs), \
@@ -54,7 +55,8 @@ class ResearchTests(unittest.TestCase):
         with patch.object(service, 'snapshot', return_value={'articles': [NEWS], 'unavailable_sources': []}), \
              patch.object(service, 'load_daily', return_value=tech), \
              patch.object(service, 'pattern_references', return_value=[{'name': 'Double Bottom', 'category': 'bullish'}]), \
-             patch.object(service, 'run_ollama', return_value={'indicator': 'Strong Buy', 'explanation': 'The news reports results.'}) as model:
+             patch.object(service, 'run_ollama', return_value={'indicator': 'Strong Buy', 'explanation': 'The news reports results.',
+                                                              'news_direction': 'positive', 'news_index': 0}) as model:
             result = service.generate(service.ResearchInput(**BODY), 'Watchlist')
         context, image = model.call_args.args
         self.assertIsNone(image)
@@ -64,7 +66,9 @@ class ResearchTests(unittest.TestCase):
         self.assertEqual(context['daily_technical'], {key: value for key, value in tech.items() if key != 'short_setup'})
         self.assertEqual(result['daily_technical']['short_setup'], tech['short_setup'])
         self.assertEqual(result['indicator'], 'Strong Buy')
-        self.assertEqual(result['evidence_scores'], {'strong_buy': 80, 'strong_sell': 0, 'hold': 20})
+        self.assertEqual(result['readiness']['buy']['percentage'], 100)
+        self.assertEqual(result['readiness']['sell']['percentage'], 25)
+        self.assertEqual(result['readiness']['news_source_index'], 0)
         self.assertEqual(result['sources'][0]['url'], NEWS['url'])
 
     def test_model_cannot_override_unconfirmed_daily_setup(self):
@@ -72,12 +76,14 @@ class ResearchTests(unittest.TestCase):
         with patch.object(service, 'load_daily', return_value=TECH), \
              patch.object(service, 'snapshot', return_value={'articles': [NEWS]}), \
              patch.object(service, 'pattern_references', return_value=[]), \
-             patch.object(service, 'run_ollama', return_value={'indicator': 'Sell', 'explanation': 'Fixture'}):
+             patch.object(service, 'run_ollama', return_value={'indicator': 'Sell', 'explanation': 'Fixture',
+                                                              'news_direction': 'neutral', 'news_index': None}):
             holding = service.generate(service.ResearchInput(**BODY), 'Current Holdings')
             watchlist = service.generate(service.ResearchInput(**BODY), 'Watchlist')
         self.assertEqual(holding['indicator'], 'Hold')
         self.assertEqual(watchlist['indicator'], 'No Setup')
-        self.assertEqual(watchlist['evidence_scores'], {'strong_buy': 0, 'strong_sell': 0, 'hold': 100})
+        self.assertEqual(watchlist['readiness']['buy']['percentage'], 0)
+        self.assertEqual(watchlist['readiness']['sell']['percentage'], 0)
         self.assertEqual(watchlist['confirmation'], {'breakout_above': 140.03, 'breakdown_below': 67.02,
                                                      'minimum_relative_volume': 1.5})
         self.assertNotIn('Fixture', watchlist['explanation'])
@@ -92,13 +98,36 @@ class ResearchTests(unittest.TestCase):
                  patch.object(service, 'load_daily', return_value={**TECH, 'trend': trend, 'range_signal': range_signal}), \
                  patch.object(service, 'snapshot', return_value={'articles': [NEWS]}), \
                  patch.object(service, 'pattern_references', return_value=[]), \
-                 patch.object(service, 'run_ollama', return_value={'indicator': model_signal, 'explanation': 'Fixture'}):
+                 patch.object(service, 'run_ollama', return_value={'indicator': model_signal, 'explanation': 'Fixture',
+                                                                  'news_direction': 'positive' if trend == 'Uptrend' else 'negative',
+                                                                  'news_index': 0}):
                 body = service.ResearchInput(**BODY)
                 watchlist = service.generate(body, 'Watchlist')
                 holding = service.generate(body, 'Current Holdings')
                 self.assertEqual(watchlist['indicator'], expected)
                 self.assertEqual(holding['indicator'], 'Hold')
-                self.assertEqual(watchlist['evidence_scores'], holding['evidence_scores'])
-                scores = holding['evidence_scores']
-                self.assertEqual(scores, {'strong_buy': 30 if trend == 'Uptrend' else 0,
-                                          'strong_sell': 30 if trend == 'Downtrend' else 0, 'hold': 70})
+                self.assertEqual(watchlist['readiness'], holding['readiness'])
+                side = 'buy' if trend == 'Uptrend' else 'sell'
+                self.assertEqual(holding['readiness'][side], {'percentage': 75,
+                    'checks': {'daily_close': True, 'trend': True, 'volume': False, 'news': True}})
+
+    def test_news_citation_is_required_to_confirm_direction_or_show_readiness(self):
+        from app.modules.research import service
+        daily = {**TECH, 'trend': 'Downtrend', 'range_signal': 'Breakdown', 'volume_confirmed': True}
+        review = {'indicator': 'Sell', 'explanation': 'Fixture', 'news_direction': 'negative', 'news_index': 4}
+        with patch.object(service, 'load_daily', return_value=daily), \
+             patch.object(service, 'snapshot', return_value={'articles': [NEWS]}), \
+             patch.object(service, 'pattern_references', return_value=[]), \
+             patch.object(service, 'run_ollama', return_value=review):
+            rejected = service.generate(service.ResearchInput(**BODY), 'Current Holdings')
+            review['news_index'] = 0
+            confirmed = service.generate(service.ResearchInput(**BODY), 'Current Holdings')
+            review['indicator'] = 'Hold'
+            pending = service.generate(service.ResearchInput(**BODY), 'Current Holdings')
+        self.assertEqual(rejected['indicator'], 'Hold')
+        self.assertNotIn('readiness', rejected)
+        self.assertIn('news', rejected['readiness_unavailable'].lower())
+        self.assertEqual(confirmed['readiness']['sell']['percentage'], 100)
+        self.assertEqual(confirmed['indicator'], 'Sell')
+        self.assertEqual(pending['readiness']['sell']['percentage'], 75)
+        self.assertTrue(pending['readiness']['review_pending'])
