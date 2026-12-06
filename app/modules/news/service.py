@@ -98,9 +98,9 @@ def _story_key(title):
     return tuple('as' if word == 'after' else word for word in words if word not in {'a', 'an', 'the'})
 
 
-def _cluster_articles(rows):
+def _cluster_articles(rows, prefer_excerpt=False):
     stories, seen_links, articles = {}, set(), []
-    for row in sorted(rows, key=lambda article: article['published_at'], reverse=True):
+    for row in sorted(rows, key=lambda article: (prefer_excerpt and bool(article.get('summary')), article['published_at']), reverse=True):
         link = row['url'].split('#', 1)[0]
         if link in seen_links:
             continue
@@ -116,14 +116,17 @@ def _cluster_articles(rows):
         if source not in publishers:
             publishers.add(source)
             story['also_covered_by'].append({field: row[field] for field in ('title', 'source', 'url')})
-    return articles
+    return sorted(articles, key=lambda article: article['published_at'], reverse=True)
 
 
-def snapshot(symbols, ticker=''):
+def snapshot(symbols, ticker='', *, include_publisher_feed=False):
     # A broad watchlist feed can mix companies; search the selected ticker on its own.
     feeds = sources(symbols) if not ticker else (
         ('Google News (ticker)', 'watch', google_feed(f'"{ticker}" (stock OR ETF OR earnings)')),)
-    cache_key = (ticker, () if ticker else symbols)
+    if ticker and include_publisher_feed:
+        feeds += (('Yahoo Finance (ticker)', 'watch',
+                   'https://feeds.finance.yahoo.com/rss/2.0/headline?s=' + quote(ticker, safe='') + '&region=US&lang=en-US'),)
+    cache_key = (ticker, () if ticker else symbols, include_publisher_feed)
     # Share each refresh across open browser tabs and bound the in-memory cache.
     with _lock:
         entry = _cache.get(cache_key)
@@ -139,5 +142,6 @@ def snapshot(symbols, ticker=''):
                 _cache.popitem(last=False)
     _, checked_at, rows, failed = entry
     now = datetime.now(timezone.utc)
-    articles = _cluster_articles(row for row in rows if now - WINDOW <= row['published_at'] <= now)
+    articles = _cluster_articles((row for row in rows if now - WINDOW <= row['published_at'] <= now),
+                                 prefer_excerpt=include_publisher_feed)
     return {'checked_at': checked_at, 'articles': articles, 'unavailable_sources': failed}

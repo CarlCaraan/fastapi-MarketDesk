@@ -10,6 +10,9 @@ from pydantic import BaseModel, Field
 from app.modules.news.service import snapshot
 from app.modules.technical_analysis.images import MAX_IMAGE_CHARS
 from app.modules.technical_analysis.service import list_patterns
+from .chart_market_data import market_data_check
+from .decision_summary import summarize_decision
+from .issuer import issuer_names
 from .service import MODEL, ResearchUnavailable, _generation, chat_json, visual_references
 
 BATCH_SIZE = 15
@@ -53,15 +56,15 @@ class VisualMatch(BaseModel, extra='forbid'):
     visual_basis: str = Field(max_length=240)
 
 
-class Point(BaseModel, extra='forbid'):
-    evidence: int = Field(ge=0, le=NEWS_LIMIT, strict=True)
-    text: str = Field(min_length=1, max_length=180)
+class NewsPick(BaseModel, extra='forbid'):
+    number: int = Field(ge=1, le=NEWS_LIMIT, strict=True)
+    relevance: Literal['direct', 'industry']
+    field: Literal['title', 'excerpt']
+    kind: Literal['reported', 'analysis', 'unspecified']
 
 
 class ChartSummary(VisualMatch):
-    important_news: list[int] = Field(max_length=4)
-    pros: list[Point] = Field(max_length=2)
-    cons: list[Point] = Field(max_length=2)
+    news_picks: list[NewsPick] = Field(max_length=6)
 
 
 MATCH_PROMPT = (
@@ -75,13 +78,13 @@ MATCH_PROMPT = (
     'Do not infer that similarity confirms a trade. Return only the requested JSON.'
 )
 NEWS_PROMPT = (
-    ' Select up to four supplied news numbers with material, direct relevance to the requested ticker, strongest first. '
-    'Prefer concrete earnings, guidance, filings, deals or risks. Skip market roundups, chart stories without a catalyst, '
-    'speculation, duplicates and unrelated companies. RSS leads are reports, not verified facts. '
-    'Return up to two concise pros and two cons describing helpful considerations and risks, not a buy/sell verdict. '
-    'Each point must cite evidence: 0 for a selected visual match, or a supplied news number also in important_news. '
-    'Explain potential implications, do not invent or repeat numbers, prices or dates. '
-    'Evaluate selected headlines even if there is no pattern match. If there is no supported point for one side, return an empty list rather than padding.'
+    ' Independently of the chart match, select up to six supplied news numbers, strongest first. '
+    'Use direct only if direct_candidate is true AND the article is actually about the selected issuer, not a passing mention. '
+    'Use industry only for demonstrably related sector or technology coverage that does not establish an issuer-specific impact. '
+    'Skip unrelated, ambiguous and duplicate stories. Choose excerpt only if nonempty and more informative; otherwise choose title. '
+    'Use kind analysis for forecasts, opinions or commentary, reported for concrete reported developments, and unspecified if unclear. '
+    'Do not write claims, implications, forecasts, or summaries. Select only the supplied source number and field. '
+    'Return an empty news_picks list when none qualify.'
 )
 
 
@@ -93,9 +96,38 @@ def usable_url(value):
         return False
 
 
-def evidence_points(items, pattern, news_numbers):
-    return [item for item in items if (item['evidence'] == 0 and pattern is not None)
-            or item['evidence'] in news_numbers]
+def identifies_ticker(ticker, title, excerpt, names=()):
+    # Short words (e.g. ANT) need a ticker marker, not a substring or a feed search hit.
+    symbol = re.escape(ticker)
+    text = f'{title}\n{excerpt}'
+    if re.search(rf'(?:^|\n){symbol}\s*[-–—:]\s|(?<![\w$])\${symbol}(?![\w.-])|\({symbol}\)|\b(?:NASDAQ|NYSE|AMEX|NYSEARCA):\s*{symbol}(?![\w.-])', text):
+        return True
+    if len(ticker) >= 4 and re.search(rf'(?<![\w.-]){symbol}(?![\w.-])', text):
+        return True
+    return any(re.search(rf'(?<!\w){re.escape(name)}(?!\w)', text, re.I) for name in names)
+
+
+def select_evidence(picks, news, articles):
+    # Qwen points to evidence. Python copies the source field, never model-written conclusions.
+    accepted = {'direct': [], 'industry': []}
+    seen = set()
+    for pick in picks:
+        number = pick['number']
+        if number in seen or not 1 <= number <= len(news):
+            continue
+        row, article = news[number - 1], articles[number - 1]
+        relevance, field = pick['relevance'], pick['field']
+        if relevance == 'direct' and not row['direct_candidate']:
+            continue
+        if not row[field]:
+            continue
+        seen.add(number)
+        accepted[relevance].append({
+            'number': number, 'relevance': relevance, 'kind': pick['kind'],
+            'title': article['title'], 'publisher': article['source'], 'url': article['url'],
+            'published_at': article['published_at'].isoformat(), 'evidence': row[field], 'evidence_field': field,
+        })
+    return (accepted['direct'][:3] + accepted['industry'][:2])[:4]
 
 
 def review(body: ChartReviewInput, group: str):
@@ -106,11 +138,15 @@ def review(body: ChartReviewInput, group: str):
         verify_chart_ticker(body)
         rows = [dict(row) for row in list_patterns() if row['image']]
         by_id = {str(row['id']): row for row in rows}
-        feed = snapshot((), ticker=body.ticker)
+        feed = snapshot((), ticker=body.ticker, include_publisher_feed=True)
+        names = issuer_names(body.ticker) if feed['articles'] else ()
         articles = sorted((row for row in feed['articles'] if usable_url(row['url'])),
                           key=lambda row: (bool(MATERIAL.search(row['title'])), row['published_at']), reverse=True)[:NEWS_LIMIT]
-        news = [{'number': i, 'title': row['title'][:200], 'publisher': row['source'][:80],
-                 'excerpt': (row.get('summary') or '')[:200]} for i, row in enumerate(articles, 1)]
+        news = []
+        for i, row in enumerate(articles, 1):
+            title, excerpt = row['title'][:400], (row.get('summary') or '').strip()[:400]
+            news.append({'number': i, 'title': title, 'publisher': row['source'][:80], 'excerpt': excerpt,
+                         'direct_candidate': identifies_ticker(body.ticker, title, excerpt, names)})
 
         def assess(batch, final):
             notes, sheet, count = visual_references([
@@ -151,14 +187,11 @@ def review(body: ChartReviewInput, group: str):
         if match:
             pattern = {key: match.get(key) for key in ('name', 'category', 'image', 'confirmation', 'invalidation', 'reference')}
             pattern.update(id=str(match['id']), visual_basis=answer['visual_basis'].strip(), similarity=answer['similarity'])
-        numbers = list(dict.fromkeys(i for i in answer['important_news'] if type(i) is int and 1 <= i <= len(articles)))
-        sources = [{'number': i, 'title': articles[i-1]['title'], 'publisher': articles[i-1]['source'],
-                    'url': articles[i-1]['url'], 'published_at': articles[i-1]['published_at'].isoformat()}
-                   for i in numbers]
+        sources = select_evidence(answer['news_picks'], news, articles)
+        daily = market_data_check(body.ticker)
+        decision = summarize_decision(daily, pattern, sources, timeout=min(35, deadline + 35 - monotonic()))
         return {'ticker': body.ticker, 'group': group, 'model': MODEL, 'pattern': pattern, 'chart_range': body.chart_range,
-                'reference_picture_count': compared, 'news': sources,
-                'news_status': ('partial' if sources else 'unavailable') if feed['unavailable_sources'] else 'available',
-                'pros': evidence_points(answer['pros'], pattern, set(numbers)),
-                'cons': evidence_points(answer['cons'], pattern, set(numbers))}
+                'reference_picture_count': compared, 'news': sources, 'market_data': daily, 'ai_summary': decision,
+                'news_status': ('partial' if feed['articles'] else 'unavailable') if feed['unavailable_sources'] else 'available'}
     finally:
         _generation.release()

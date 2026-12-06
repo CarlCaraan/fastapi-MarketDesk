@@ -8,25 +8,30 @@ from urllib.parse import quote
 from urllib.request import Request, urlopen
 from zoneinfo import ZoneInfo
 
+from .daily_calendar import last_settled_calendar_day, require_consecutive_sessions
+
 NY = ZoneInfo('America/New_York')
 SOURCE = 'Yahoo Finance'
 REQUIRED_SESSIONS = 50
 MINIMUM_RELATIVE_VOLUME = 1.5
 
 
-def completed_rows(payload, ticker: str, now: datetime, limit: int | None = REQUIRED_SESSIONS):
+def completed_rows(payload, ticker: str, now: datetime, limit: int | None = REQUIRED_SESSIONS, *, require_settled_session=False):
     data = payload['chart']['result'][0]
     meta = data['meta']
     if (meta.get('symbol') != ticker or meta.get('currency') != 'USD'
             or meta.get('exchangeTimezoneName') != NY.key):
         raise ValueError('The price source could not verify US daily candles for this ticker.')
-    if meta.get('dataGranularity', '1d') != '1d':
+    if meta.get('dataGranularity', None if require_settled_session else '1d') != '1d':
         raise ValueError('The price source did not return daily candles.')
     local_now = now.astimezone(NY)
     today = local_now.date()
     regular_end = (meta.get('currentTradingPeriod') or {}).get('regular', {}).get('end')
     ended = (regular_end is not None and datetime.fromtimestamp(regular_end, NY).date() == today
              and now.timestamp() >= regular_end + 15 * 60)
+    calendar_cutoff = last_settled_calendar_day(local_now) if require_settled_session else None
+    if calendar_cutoff is not None and calendar_cutoff < today:
+        ended = False
     dates = data['timestamp']
     raw = data['indicators']['quote'][0]
     rows = {}
@@ -44,6 +49,15 @@ def completed_rows(payload, ticker: str, now: datetime, limit: int | None = REQU
         raise ValueError('No completed daily candles are available.')
     last = days[-1]
     cutoff = today if ended else today - timedelta(days=1)
+    if require_settled_session:
+        published = meta.get('regularMarketTime')
+        if type(published) in (int, float) and isfinite(published):
+            published_day = datetime.fromtimestamp(published, NY).date()
+            if last < published_day <= cutoff:
+                raise ValueError('Latest published regular session has no completed daily candle.')
+        if ended and last != today:
+            raise ValueError('The completed regular session candle has not arrived.')
+        require_consecutive_sessions(days, calendar_cutoff)
     gap = (cutoff - last).days
     if gap > 7 or sum((last + timedelta(days=i)).weekday() < 5 for i in range(1, gap + 1)) > 1:
         raise ValueError('Latest completed daily candle is stale.')
@@ -87,7 +101,7 @@ def parse_daily(payload, ticker: str, now: datetime):
     return summarize_daily(completed_rows(payload, ticker, now))
 
 
-def load_rows(ticker: str, *, period='6mo', limit=REQUIRED_SESSIONS, timeout=7):
+def load_rows(ticker: str, *, period='6mo', limit=REQUIRED_SESSIONS, timeout=7, require_settled_session=False):
     for host in ('query2.finance.yahoo.com', 'query1.finance.yahoo.com'):
         try:
             url = f'https://{host}/v8/finance/chart/{quote(ticker, safe="")}?range={quote(period, safe="")}&interval=1d&includePrePost=false'
@@ -96,7 +110,11 @@ def load_rows(ticker: str, *, period='6mo', limit=REQUIRED_SESSIONS, timeout=7):
         except (OSError, ValueError):
             continue
         try:
-            return completed_rows(payload, ticker, datetime.now(timezone.utc), limit)
+            return completed_rows(payload, ticker, datetime.now(timezone.utc), limit,
+                                  require_settled_session=require_settled_session)
+        except ValueError:
+            if not require_settled_session:
+                raise  # Preserve legacy endpoint behavior; the card can try the mirror.
         except (KeyError, IndexError, TypeError, OverflowError, OSError):
             continue
     raise ValueError('Completed daily candles are unavailable from Yahoo Finance.')

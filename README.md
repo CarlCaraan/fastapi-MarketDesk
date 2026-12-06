@@ -2,9 +2,9 @@
 
 <img src="docs/marketdesk.svg" alt="MarketDesk logo" width="40" height="40">
 
-**Version:** `v1.0.4`
+**Version:** `v1.0.9`
 
-**What's new:** API version aligned with the frontend.
+**What's new:** Local AI research classification.
 
 The API for MarketDesk, a personal investing and stock research workspace.
 
