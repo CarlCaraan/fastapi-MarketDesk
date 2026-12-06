@@ -39,7 +39,10 @@ class ChartReviewTests(unittest.TestCase):
              }]), patch.object(decision_summary, 'build_opener') as opener:
             opener.return_value.open.return_value.__enter__.return_value.read.side_effect = IncompleteRead(b'{')
             result = chart_review.review(chart_review.ChartReviewInput(ticker='TEST', image='fixture', chart_range='1W'), 'Watchlist')
-        self.assertEqual(result['ai_summary'], {'label': 'unavailable', 'reason': 'model_unavailable', 'score': None})
+        self.assertEqual(result['ai_summary']['label'], 'unavailable')
+        self.assertEqual(result['ai_summary']['reason'], 'model_unavailable')
+        self.assertIsNone(result['ai_summary']['score'])
+        self.assertEqual(result['ai_summary']['evidence_checklist']['daily_data'], 'ready')
         self.assertEqual(result['news'][0]['title'], article['title'])
         self.assertIsNone(result['pattern'])
         self.assertEqual(result['market_data']['close'], 115)

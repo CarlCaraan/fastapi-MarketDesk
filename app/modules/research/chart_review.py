@@ -61,6 +61,7 @@ class NewsPick(BaseModel, extra='forbid'):
     relevance: Literal['direct', 'industry']
     field: Literal['title', 'excerpt']
     kind: Literal['reported', 'analysis', 'unspecified']
+    tone: Literal['positive', 'negative', 'neutral', 'mixed', 'unclear']
 
 
 class ChartSummary(VisualMatch):
@@ -83,7 +84,8 @@ NEWS_PROMPT = (
     'Use industry only for demonstrably related sector or technology coverage that does not establish an issuer-specific impact. '
     'Skip unrelated, ambiguous and duplicate stories. Choose excerpt only if nonempty and more informative; otherwise choose title. '
     'Use kind analysis for forecasts, opinions or commentary, reported for concrete reported developments, and unspecified if unclear. '
-    'Do not write claims, implications, forecasts, or summaries. Select only the supplied source number and field. '
+    'Label tone based only on the selected source text: positive for favorable developments, negative for adverse, neutral for clearly non-directional, mixed for explicit opposing developments, unclear if the text does not support a label. '
+    'Assess tone toward the selected issuer for direct coverage, or toward the industry for context. Do not predict price, infer company impact from industry news, or write new claims. '
     'Return an empty news_picks list when none qualify.'
 )
 
@@ -124,6 +126,7 @@ def select_evidence(picks, news, articles):
         seen.add(number)
         accepted[relevance].append({
             'number': number, 'relevance': relevance, 'kind': pick['kind'],
+            'tone': pick.get('tone', 'unclear'),
             'title': article['title'], 'publisher': article['source'], 'url': article['url'],
             'published_at': article['published_at'].isoformat(), 'evidence': row[field], 'evidence_field': field,
         })
@@ -189,9 +192,10 @@ def review(body: ChartReviewInput, group: str):
             pattern.update(id=str(match['id']), visual_basis=answer['visual_basis'].strip(), similarity=answer['similarity'])
         sources = select_evidence(answer['news_picks'], news, articles)
         daily = market_data_check(body.ticker)
-        decision = summarize_decision(daily, pattern, sources, timeout=min(35, deadline + 35 - monotonic()))
+        news_status = ('partial' if feed['articles'] else 'unavailable') if feed['unavailable_sources'] else 'available'
+        decision = summarize_decision(daily, pattern, sources, timeout=min(35, deadline + 35 - monotonic()), news_status=news_status)
         return {'ticker': body.ticker, 'group': group, 'model': MODEL, 'pattern': pattern, 'chart_range': body.chart_range,
                 'reference_picture_count': compared, 'news': sources, 'market_data': daily, 'ai_summary': decision,
-                'news_status': ('partial' if feed['articles'] else 'unavailable') if feed['unavailable_sources'] else 'available'}
+                'news_status': news_status}
     finally:
         _generation.release()

@@ -1,6 +1,9 @@
 import json
 import unittest
 from unittest.mock import patch
+from operator import itemgetter
+
+decision_fields = itemgetter('label', 'reason', 'score')
 
 
 DAILY = {'status': 'available', 'session_date': '2026-12-04', 'prior_sessions': 20,
@@ -9,6 +12,31 @@ DAILY = {'status': 'available', 'session_date': '2026-12-04', 'prior_sessions': 
 
 
 class DecisionTests(unittest.TestCase):
+    def test_news_tone_keeps_context_separate_and_preserves_conflicting_reports(self):
+        from app.modules.research.decision_summary import summarize_decision
+        direct = {'relevance': 'direct', 'kind': 'reported', 'evidence_field': 'excerpt', 'evidence': 'Issuer report'}
+        context = {**direct, 'relevance': 'industry', 'tone': 'negative', 'evidence': 'Sector report'}
+        for rows, expected in [([context], {'scope': 'context', 'label': 'negative'}),
+                               ([context, {**direct, 'tone': 'positive'}], {'scope': 'direct', 'label': 'positive'}),
+                               ([{**direct, 'tone': 'positive'}, {**direct, 'tone': 'negative'}], {'scope': 'direct', 'label': 'mixed'}),
+                               ([{**direct, 'tone': 'unclear'}], None)]:
+            with self.subTest(expected=expected), patch('app.modules.research.decision_summary.ask_nimble', return_value=None) as ask:
+                result = summarize_decision(DAILY, None, rows, timeout=20)
+            self.assertEqual(result['news_tone'], expected)
+            self.assertEqual(ask.call_args.args[0].get('direct_news_tone'), expected['label'] if expected and expected['scope'] == 'direct' else None)
+
+    def test_checklist_is_same_in_response_and_model_input(self):
+        from app.modules.research.decision_summary import summarize_decision
+        with patch('app.modules.research.decision_summary.ask_nimble', return_value=None) as ask:
+            result = summarize_decision({**DAILY, 'five_session_return_pct': 2},
+                {'category': 'bullish', 'similarity': 'partial'}, [
+                    {'relevance': 'industry', 'kind': 'reported', 'evidence_field': 'excerpt', 'evidence': 'Sector report'},
+                ], timeout=20, news_status='partial')
+        self.assertEqual(result['evidence_checklist'], {'news': 'context_only', 'pattern': 'partial_bullish',
+            'daily_data': 'ready', 'range': 'above', 'momentum': 'bullish', 'volume': 'meets_threshold'})
+        self.assertEqual(ask.call_args.args[0]['evidence_checklist'], result['evidence_checklist'])
+        self.assertEqual(ask.call_args.args[0]['direct_reported_excerpts'], [])
+
     def test_mixed_distinguishes_evidence_conflicts_from_model_choice(self):
         from app.modules.research.decision_summary import summarize_decision
         examples = [
@@ -42,7 +70,7 @@ class DecisionTests(unittest.TestCase):
                 result = summarize_decision({**DAILY, 'relation': 'inside', 'volume_meets_threshold': False,
                                              'five_session_return_pct': momentum},
                                             {'category': context, 'similarity': 'close'}, [], timeout=30)
-            self.assertEqual(result, {'label': label, 'reason': 'momentum_lean', 'score': 90})
+            self.assertEqual(decision_fields(result), (label, 'momentum_lean', 90))
 
     def test_momentum_cannot_override_an_opposing_range_break_or_visual_match(self):
         from app.modules.research.decision_summary import summarize_decision
@@ -59,7 +87,9 @@ class DecisionTests(unittest.TestCase):
             result = summarize_decision({**DAILY, 'status': 'limited', 'prior_sessions': 10},
                                         {'category': 'bullish'}, [], timeout=30)
         ask.assert_not_called()
-        self.assertEqual(result, {'label': 'insufficient_data', 'reason': 'short_history', 'score': None})
+        self.assertEqual(decision_fields(result), ('insufficient_data', 'short_history', None))
+        self.assertEqual(result['evidence_checklist']['daily_data'], 'limited')
+        self.assertEqual(result['evidence_checklist']['volume'], 'unavailable')
 
     def test_model_choice_uses_validated_distribution_and_only_grounded_inputs(self):
         from app.modules.research.decision_summary import summarize_decision
@@ -74,7 +104,7 @@ class DecisionTests(unittest.TestCase):
                         {'relevance':'direct', 'kind':'analysis', 'evidence_field':'title', 'evidence':'Headline text'},
                         {'relevance':'direct', 'kind':'reported', 'evidence_field':'excerpt', 'evidence':'Issuer excerpt'},
                     ], timeout=30)
-                self.assertEqual(result, {'label': label, 'reason': 'model_choice', 'score': 92})
+                self.assertEqual(decision_fields(result), (label, 'model_choice', 92))
                 state = json.dumps(ask.call_args.args[0])
                 self.assertIn('Issuer excerpt', state)
                 for text in ('Industry text', 'Headline text', 'Never pass this'):
@@ -94,4 +124,4 @@ class DecisionTests(unittest.TestCase):
         for reply in (None, {'type':'choice','choice':'bullish','probabilities':{'bullish':float('nan'),'bearish':0,'mixed':0}}):
             with patch('app.modules.research.decision_summary.ask_nimble', return_value=reply):
                 result = summarize_decision(DAILY, None, [], timeout=30)
-            self.assertEqual(result, {'label':'unavailable', 'reason':'model_unavailable', 'score':None})
+            self.assertEqual(decision_fields(result), ('unavailable', 'model_unavailable', None))
