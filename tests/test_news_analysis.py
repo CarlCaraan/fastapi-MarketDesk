@@ -39,6 +39,25 @@ def article(title, quote, author):
 
 
 class AnalysisTests(unittest.TestCase):
+    def test_retired_acquisition_deals_get_headline_only_analysis(self):
+        from app.modules.news import analysis
+        cases = (
+            ('AMD stock expands physical AI reach with Robotec.ai acquisition', '2026-12-08T20:07:00+08:00'),
+            ('NVIDIA to acquire Mellanox for $6.9 billion', '2019-03-11T18:00:00+00:00'),
+        )
+        for title, stamp in cases:
+            with self.subTest(title=title), patch.object(analysis, 'load_public') as load:
+                row = dict(title=title, url='https://news.google.com/rss/articles/example', source='Example',
+                           summary='', published_at=datetime.fromisoformat(stamp))
+                result = analysis.analyze(row, [])
+                load.assert_not_called()
+                self.assertEqual(result['evidence_status'], 'insufficient')
+                self.assertEqual(result['analysis_status'], 'limited')
+                self.assertEqual(result['reaction']['possible_reason'], 'Acquisition verification is not supported.')
+                self.assertNotIn('acquisition', result)
+        properties = app.openapi()['components']['schemas']['NewsAnalysisResponse']['properties']
+        self.assertNotIn('acquisition', properties)
+
     def setUp(self):
         self.client = self.enterContext(TestClient(app, base_url=ORIGIN, client=('127.0.0.1', 1234),
                                                    headers={'Origin': ORIGIN, 'Sec-Fetch-Site': 'same-origin'}))

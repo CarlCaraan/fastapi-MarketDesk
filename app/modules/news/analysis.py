@@ -8,10 +8,10 @@ import re
 from urllib.parse import urlsplit
 from xml.etree import ElementTree as ET
 
-from . import acquisition_verification as acquisitions, event_verification as events
+from . import event_verification as events
 from .evidence_sources import article_origin, load_public, parse_article
 from .local_review import ask_qwen
-from .market_reaction import published_in_premarket, published_outside_regular_hours
+from .market_reaction import published_outside_regular_hours
 from .service import _story_key, parse_feed
 
 COMPANIES = {
@@ -211,52 +211,6 @@ def _independent_pair(supporting, is_event):
                  and key(x['quote']) != key(y['quote'])), None)
 
 
-def _verified_acquisition(deal, selected, evidence):
-    release, status, price = deal.release, deal.status, deal.price
-    evidence.append(dict(deal.source, quote=deal.quote))
-    source_index = len(evidence)
-    reference = f'[{source_index}]'
-    buyer, target = release.buyer, release.target
-    action = 'has acquired' if status == 'completed' else 'signed a definitive agreement to acquire'
-    terms = (f'The release gives a deal value of {price}.' if price else
-             'The cited release does not provide a verified deal price.')
-    interpretation = f'{buyer} {action} {target}. {terms} {reference}'
-    companies = [{'ticker': release.buyer_ticker, 'relevance': 'direct',
-                  'reason': f'The issuer release identifies {buyer} as the buyer. Observation covers only the buyer. {reference}'}]
-    target_ticker = None
-    if deal.listing:
-        target_ticker, listing = deal.listing
-        evidence.append(dict(deal.source, quote=listing))
-        companies.append({'ticker': target_ticker, 'relevance': 'direct',
-                          'reason': f'The issuer release identifies {target} as the publicly listed target. '
-                                    f'{reference}[{len(evidence)}]'})
-    if deal.rationale:
-        rationale, scenario = deal.rationale
-        evidence.append(dict(deal.source, quote=rationale))
-        possible = f'{scenario} {reference}[{len(evidence)}]'
-    elif status == 'agreed':
-        possible = (f'If the deal closes, integration and costs could affect {buyer}’s operations. '
-                    f'The agreement alone does not establish a closing or a price move. {reference}')
-    else:
-        possible = (f'If {buyer} integrates {target} successfully, its operations could change. '
-                    f'Completion alone does not establish the financial effect or a price move. {reference}')
-    when = selected['published_at']
-    if published_in_premarket(when):
-        observation, reason = None, 'Pre-market · Not measured.'
-    elif published_outside_regular_hours(when):
-        observation, reason = None, 'Published outside U.S. regular trading hours.'
-    else:
-        observation, reason = _observation(companies[:1], selected, 'primary_source')
-        if target_ticker and reason:
-            reason = f'{reason} Observation covers {buyer}, not {target}.'
-    return {'evidence_status': 'primary_source', 'evidence': evidence, 'companies': companies, 'horizons': [],
-            'interpretation': interpretation, 'analysis_status': 'available',
-            'reaction': {'observed': None, 'possible': possible, 'observed_reason': reason,
-                         'possible_reason': None, 'observation': observation},
-            'acquisition': dict(buyer=buyer, buyer_ticker=release.buyer_ticker, target=target,
-                                target_ticker=target_ticker, status=status, deal_price=price, source_index=source_index)}
-
-
 def analyze(selected, rows):
     host = urlsplit(selected['url']).hostname
     aggregator = host in {'news.google.com', 'news.yahoo.com', 'www.msn.com'}
@@ -264,8 +218,6 @@ def analyze(selected, rows):
     origin = article_origin(selected['url'])
     publisher = origin[1] if origin else selected['source']
     evidence = [evidence_item(selected['title'], publisher, selected['url'], selected['title'], selected['published_at'], kind)]
-    if deal := acquisitions.verify(selected['title'], selected['published_at'], load_public):
-        return _verified_acquisition(deal, selected, evidence)
     tickers = companies_in(selected['title'])
     day = selected['published_at'].date()
     target = None
@@ -280,7 +232,7 @@ def analyze(selected, rows):
     elif len(tickers) > 1:
         possible_reason = 'Multiple companies match the headline; no single issuer could be isolated.'
     elif not target and re.search(r'\b(?:acquisition|acquisitions|acquire|acquires|acquired)\b', selected['title'], re.I):
-        possible_reason = 'No official issuer release verified the buyer, exact target and deal status for this headline.'
+        possible_reason = 'Acquisition verification is not supported.'
     elif not target and not selected.get('summary') and re.search(r'\bCEO (?:calls?|called|says?|said|urges?|urged)\b', selected['title'], re.I):
         possible_reason = 'Headline only; CEO remarks not independently verified.'
     else:
@@ -348,4 +300,4 @@ def analyze(selected, rows):
                                                            'observed_reason': observed_reason,
                                                            'possible_reason': None if possible else possible_reason,
                                                            'observation': observation},
-            'analysis_status': 'available' if possible or observation else 'limited', 'acquisition': None}
+            'analysis_status': 'available' if possible or observation else 'limited'}

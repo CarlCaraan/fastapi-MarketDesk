@@ -60,16 +60,6 @@ class NewsReaction(BaseModel):
     observation: NewsObservation | None
 
 
-class NewsAcquisition(BaseModel):
-    buyer: str
-    buyer_ticker: str
-    target: str
-    target_ticker: str | None
-    status: Literal['agreed', 'completed']
-    deal_price: str | None
-    source_index: int = Field(ge=1)
-
-
 class NewsAnalysisResponse(BaseModel):
     evidence_status: Literal['single_report', 'primary_source', 'corroborated', 'conflicting', 'insufficient']
     evidence: list[NewsEvidence]
@@ -78,7 +68,6 @@ class NewsAnalysisResponse(BaseModel):
     interpretation: str | None
     reaction: NewsReaction
     analysis_status: Literal['available', 'limited', 'unavailable']
-    acquisition: NewsAcquisition | None = None
 
 
 def parse_symbols(symbols):
