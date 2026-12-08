@@ -11,6 +11,29 @@ def candles(close, volume, count=21):
 
 
 class MarketDataCheckTests(unittest.TestCase):
+    def test_complete_prior_window_can_score_as_history_but_not_daily_bias(self):
+        from app.modules.research import candles as source, chart_market_data, decision_summary
+        days = [date(2026, 12, 7) - timedelta(days=i) for i in reversed(range(40))]
+        from app.modules.research.daily_calendar import HOLIDAYS
+        days = [day for day in days if day.weekday() < 5 and day.isoformat() not in HOLIDAYS][-22:]
+        times = [datetime(day.year, day.month, day.day, 15, tzinfo=timezone.utc).timestamp() for day in days]
+        series = [100] * 21
+        quote = {'open': series + [100], 'high': series + [100], 'low': series + [100], 'close': series + [None], 'volume': [1000] * 22}
+        payload = {'chart': {'result': [{'meta': {'symbol': 'TEST', 'currency': 'USD', 'exchangeTimezoneName': 'America/New_York',
+                    'dataGranularity': '1d', 'currentTradingPeriod': {'regular': {'end': datetime(2026, 12, 7, 21, tzinfo=timezone.utc).timestamp()}}},
+                    'timestamp': times, 'indicators': {'quote': [quote]}}]}}
+        now = datetime(2026, 12, 8, 1, tzinfo=timezone.utc)
+        with patch.object(chart_market_data, 'load_rows', side_effect=lambda ticker, **kw: source.completed_rows(
+                payload, ticker, now, kw['limit'], require_settled_session=True)), patch.object(decision_summary, 'ask_nimble') as ask:
+            result = chart_market_data.market_data_check('TEST')
+            decision = decision_summary.summarize_decision(result, None, [], timeout=20)
+        self.assertEqual(result['status'], 'incomplete')
+        self.assertEqual(result['historical']['session_date'], '2026-12-04')
+        self.assertEqual(result['historical']['fear_greed']['score'], 50)
+        self.assertNotIn('fear_greed', result)
+        self.assertEqual(decision['reason'], 'daily_incomplete')
+        ask.assert_not_called()
+
     def test_missing_latest_close_exposes_only_historical_context(self):
         import json
         from io import BytesIO
@@ -94,6 +117,7 @@ class MarketDataCheckTests(unittest.TestCase):
             with self.subTest(close=close), patch('app.modules.research.chart_market_data.load_rows', return_value=candles(close, volume)):
                 result = market_data_check('TEST')
                 self.assertEqual(result['status'], 'available')
+                self.assertIn('score', result['fear_greed'])
                 self.assertEqual((result['session_date'], result['close'], result['prior_high'], result['prior_low']), ('2026-12-04', close, 110, 90))
                 self.assertEqual((result['relation'], result['relative_volume'], result['volume_meets_threshold']), (relation, volume / 1000, meets))
 
@@ -104,6 +128,7 @@ class MarketDataCheckTests(unittest.TestCase):
         self.assertEqual((result['status'], result['prior_sessions']), ('limited', 8))
         self.assertIsNone(result['relation'])
         self.assertIsNone(result['volume_meets_threshold'])
+        self.assertIsNone(result['fear_greed'])
 
     def test_unavailable_or_stale_has_no_metrics(self):
         from app.modules.research.chart_market_data import market_data_check

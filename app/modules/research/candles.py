@@ -17,10 +17,11 @@ MINIMUM_RELATIVE_VOLUME = 1.5
 
 
 class IncompleteDailyCandle(ValueError):
-    def __init__(self, session, historical):
+    def __init__(self, session, historical, history=()):
         super().__init__('Latest daily candle is incomplete.')
         self.session = session
         self.historical = historical
+        self.history = history
 
 
 def _validate_candle(values):
@@ -57,7 +58,8 @@ def completed_rows(payload, ticker: str, now: datetime, limit: int | None = REQU
         if day in rows:
             raise ValueError('The daily price history contains duplicate sessions.')
         rows[day] = values
-    days = sorted(rows)
+    all_days = sorted(rows)
+    days = all_days
     if limit is not None:
         days = days[-limit:]
     if not days:
@@ -86,7 +88,14 @@ def completed_rows(payload, ticker: str, now: datetime, limit: int | None = REQU
                 continue
             historical = (day, values[3])
             break
-        raise IncompleteDailyCandle(last, historical)
+        history_days = all_days[:-1] if limit is None else all_days[-limit-1:-1]
+        try:
+            require_consecutive_sessions(history_days, last - timedelta(days=1))
+            for day in history_days:
+                _validate_candle(rows[day])
+        except ValueError:
+            history_days = []
+        raise IncompleteDailyCandle(last, historical, [(day, rows[day]) for day in history_days])
     for _, values in result:
         _validate_candle(values)
     return result
@@ -135,7 +144,7 @@ def load_rows(ticker: str, *, period='6mo', limit=REQUIRED_SESSIONS, timeout=7, 
             return completed_rows(payload, ticker, datetime.now(timezone.utc), limit,
                                   require_settled_session=require_settled_session)
         except IncompleteDailyCandle as error:
-            if incomplete is None or (incomplete.historical is None and error.historical is not None):
+            if incomplete is None or (len(error.history), error.historical is not None) > (len(incomplete.history), incomplete.historical is not None):
                 incomplete = error
         except ValueError:
             if not require_settled_session:

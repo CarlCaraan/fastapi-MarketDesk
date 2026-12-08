@@ -3,8 +3,17 @@
 from statistics import fmean
 
 from .candles import IncompleteDailyCandle, MINIMUM_RELATIVE_VOLUME, SOURCE, load_rows
+from .ticker_sentiment import ticker_sentiment
 
 PRIOR_SESSIONS = 20
+
+
+def _sentiment(rows):
+    if len(rows) != PRIOR_SESSIONS + 1:
+        return None
+    prior = [values for _, values in rows[:-1]]
+    return ticker_sentiment([values[3] for _, values in rows],
+                            prior_low=min(row[2] for row in prior), prior_high=max(row[1] for row in prior))
 
 
 def market_data_check(ticker):
@@ -15,6 +24,9 @@ def market_data_check(ticker):
         if error.historical is not None:
             day, close = error.historical
             historical = {'session_date': day.isoformat(), 'close': close}
+            score = _sentiment(error.history)
+            if score is not None and error.history[-1][0] == day:
+                historical['fear_greed'] = score
         return {'status': 'incomplete', 'source': SOURCE, 'session_date': error.session.isoformat(), 'historical': historical}
     except ValueError:
         return {'status': 'unavailable'}
@@ -35,4 +47,5 @@ def market_data_check(ticker):
         'volume_threshold': MINIMUM_RELATIVE_VOLUME,
         'relation': ('above' if close > high else 'below' if close < low else 'inside') if full_window else None,
         'volume_meets_threshold': relative >= MINIMUM_RELATIVE_VOLUME if full_window else None,
+        'fear_greed': _sentiment(rows),
     }

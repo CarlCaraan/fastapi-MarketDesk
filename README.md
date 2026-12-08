@@ -2,9 +2,9 @@
 
 <img src="docs/marketdesk.svg" alt="MarketDesk logo" width="40" height="40">
 
-**Version:** `v1.0.13`
+**Version:** `v1.1.1`
 
-**What's new:** Local AI research classification.
+**What's new:** Ticker sentiment scoring for chart reviews.
 
 The API for MarketDesk, a personal investing and stock research workspace.
 
