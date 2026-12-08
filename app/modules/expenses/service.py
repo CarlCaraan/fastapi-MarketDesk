@@ -19,12 +19,17 @@ def db_error():
     return HTTPException(503, 'Expense database unavailable. Check migration 012_expenses.sql.', headers=HEADERS)
 
 
-def create_expense(body: ExpenseInput):
+def first_expense_date(body: ExpenseInput) -> date:
     first_occurrence = body.date
     if body.repeat == 'semimonthly':
         first_occurrence = body.date.replace(day=15 if body.date.day <= 15 else monthrange(body.date.year, body.date.month)[1])
         if body.end_date is not None and body.end_date < first_occurrence:
             raise HTTPException(422, 'End date must be on or after the first cutoff.', headers=HEADERS)
+    return first_occurrence
+
+
+def create_expense(body: ExpenseInput):
+    first_occurrence = first_expense_date(body)
     try:
         with get_engine().begin() as db:
             row = db.execute(text('''
@@ -32,6 +37,24 @@ def create_expense(body: ExpenseInput):
                 VALUES (:id, :date, :description, :amount, :category, :repeat, :end_date)
                 RETURNING id, start_date, description, amount, category, repeat, end_date
             '''), dict(body.model_dump(), id=uuid4())).mappings().one()
+            return dict(row, date=first_occurrence)
+    except (SQLAlchemyError, ValueError):
+        raise db_error() from None
+
+
+def update_expense(expense_id: UUID, body: ExpenseInput):
+    first_occurrence = first_expense_date(body)
+    try:
+        with get_engine().begin() as db:
+            row = db.execute(text('''
+                UPDATE portfolio.expenses
+                SET start_date = :date, description = :description, amount = :amount,
+                    category = :category, repeat = :repeat, end_date = :end_date
+                WHERE id = :id
+                RETURNING id, start_date, description, amount, category, repeat, end_date
+            '''), dict(body.model_dump(), id=expense_id)).mappings().one_or_none()
+            if row is None:
+                raise HTTPException(404, 'Expense not found', headers=HEADERS)
             return dict(row, date=first_occurrence)
     except (SQLAlchemyError, ValueError):
         raise db_error() from None

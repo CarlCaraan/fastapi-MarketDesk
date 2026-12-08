@@ -28,6 +28,12 @@ def create_expense(body: ExpenseInput, response: Response):
     return service.create_expense(body)
 
 
+@router.put('/{expense_id}', response_model=Expense)
+def update_expense(expense_id: UUID, body: ExpenseInput, response: Response):
+    response.headers.update(HEADERS)
+    return service.update_expense(expense_id, body)
+
+
 @router.delete('/{expense_id}', status_code=204)
 def delete_expense(expense_id: UUID):
     service.delete_expense(expense_id)

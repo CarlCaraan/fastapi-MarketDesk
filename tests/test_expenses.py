@@ -21,6 +21,12 @@ def browser():
 
 
 class ExpenseAuthTests(unittest.TestCase):
+    def test_edit_requires_local_browser_and_session(self):
+        with browser() as client:
+            path = f'{URL}/{uuid4()}'
+            self.assertEqual(client.put(path, json=ENTRY).status_code, 403)
+            self.assertEqual(client.put(path, json=ENTRY, headers=HEADERS).status_code, 401)
+
     def test_routes_require_local_browser_and_session(self):
         with browser() as client:
             for verb, path, kwargs in (
@@ -77,6 +83,30 @@ class ExpenseDatabaseTests(unittest.TestCase):
         rent = self.create(category='Rent', date='2024-01-02', repeat='monthly')
         self.assertEqual(self.list('2024-01'), [loan, rent])
         self.assertEqual(self.list('2024-02'), [{**rent, 'date': '2024-02-02'}])
+
+    def test_edit_moves_a_one_time_expense_without_creating_a_duplicate(self):
+        row = self.create()
+        payload = {**ENTRY, 'date': '2024-02-04', 'description': 'Updated', 'amount': '250.25', 'category': 'Rent'}
+        response = self.client.put(f'{URL}/{row["id"]}', json=payload, headers=HEADERS)
+        self.assertEqual(response.status_code, 200, response.text)
+        self.assertEqual(response.headers['Cache-Control'], 'no-store')
+        self.assertEqual(response.json(), {**payload, 'id': row['id'], 'start_date': payload['date']})
+        self.assertEqual(self.list('2024-01'), [])
+        self.assertEqual(self.list('2024-02'), [response.json()])
+        self.assertEqual(self.client.put(f'{URL}/{uuid4()}', json=payload, headers=HEADERS).status_code, 404)
+
+    def test_edit_replaces_the_whole_cutoff_series_and_rejects_invalid_end(self):
+        row = self.create(date='2024-01-16', category='Loan', repeat='semimonthly')
+        payload = {**ENTRY, 'date': row['start_date'], 'category': 'Loan', 'repeat': 'semimonthly', 'amount': '2000.00'}
+        path = f'{URL}/{row["id"]}'
+        self.assertEqual(self.client.put(path, json={**payload, 'end_date': '2024-01-30'}, headers=HEADERS).status_code, 422)
+        self.assertEqual(self.list('2024-01'), [row])
+        response = self.client.put(path, json={**payload, 'end_date': '2024-02-15'}, headers=HEADERS)
+        self.assertEqual(response.status_code, 200, response.text)
+        expected = {**payload, 'end_date': '2024-02-15', 'id': row['id'], 'start_date': row['start_date'], 'date': '2024-01-31'}
+        self.assertEqual(response.json(), expected)
+        self.assertEqual(self.list('2024-01'), [expected])
+        self.assertEqual(self.list('2024-02'), [{**expected, 'date': '2024-02-15'}])
 
     def test_cutoff_runs_on_the_fifteenth_and_last_day_including_leap_year(self):
         row = self.create(date='2024-01-16', repeat='semimonthly', end_date='2024-03-15')
