@@ -74,7 +74,7 @@ def summarize_decision(daily, pattern, sources, *, timeout, news_status='availab
 
 def _classify(daily, pattern, excerpts, checklist, momentum, direct_tone, *, timeout):
     if daily['status'] != 'available':
-        reason = 'short_history' if daily['status'] == 'limited' else 'daily_unavailable'
+        reason = {'limited': 'short_history', 'incomplete': 'daily_incomplete'}.get(daily['status'], 'daily_unavailable')
         return {'label': 'insufficient_data', 'reason': reason, 'score': None}
     unavailable = {'label': 'unavailable', 'reason': 'model_unavailable', 'score': None}
     if timeout <= 0:

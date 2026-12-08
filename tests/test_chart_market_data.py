@@ -11,6 +11,40 @@ def candles(close, volume, count=21):
 
 
 class MarketDataCheckTests(unittest.TestCase):
+    def test_missing_latest_close_exposes_only_historical_context(self):
+        import json
+        from io import BytesIO
+        from app.modules.research import candles as source
+        from app.modules.research import chart_market_data, decision_summary
+
+        now = datetime(2026, 12, 8, 1, tzinfo=timezone.utc)
+        times = [datetime(2026, 12, d, 15, tzinfo=timezone.utc).timestamp() for d in (4, 7)]
+        quote = {'open': [125, 118], 'high': [128, 120], 'low': [112, 113], 'close': [126, None], 'volume': [1000, 900]}
+        payload = {'chart': {'result': [{'meta': {'symbol': 'TEST', 'currency': 'USD', 'exchangeTimezoneName': 'America/New_York',
+                    'dataGranularity': '1d', 'currentTradingPeriod': {'regular': {'end': datetime(2026, 12, 7, 21, tzinfo=timezone.utc).timestamp()}}},
+                    'timestamp': times, 'indicators': {'quote': [quote]}}]}}
+        with patch.object(source, 'datetime', wraps=datetime) as clock, \
+             patch.object(source, 'urlopen', side_effect=lambda *a, **kw: BytesIO(json.dumps(payload).encode())), \
+             patch.object(decision_summary, 'ask_nimble') as ask:
+            clock.now.return_value = now
+            result = chart_market_data.market_data_check('TEST')
+            decision = decision_summary.summarize_decision(result, None, [], timeout=20)
+        self.assertEqual(result, {'status': 'incomplete', 'source': 'Yahoo Finance', 'session_date': '2026-12-07',
+                                  'historical': {'session_date': '2026-12-04', 'close': 126}})
+        self.assertEqual((decision['label'], decision['reason'], decision['score']), ('insufficient_data', 'daily_incomplete', None))
+        self.assertEqual(decision['evidence_checklist']['daily_data'], 'incomplete')
+        self.assertTrue(all(decision['evidence_checklist'][k] == 'unavailable' for k in ('range', 'volume', 'momentum')))
+        ask.assert_not_called()
+
+        # A complete mirror response still wins over the earlier incomplete payload.
+        incomplete = json.dumps(payload).encode()
+        quote['close'][-1] = 117
+        with patch.object(source, 'datetime', wraps=datetime) as clock, \
+             patch.object(source, 'urlopen', side_effect=[BytesIO(incomplete), BytesIO(json.dumps(payload).encode())]):
+            clock.now.return_value = now
+            recovered = chart_market_data.market_data_check('TEST')
+        self.assertEqual((recovered['status'], recovered['session_date'], recovered['close']), ('limited', '2026-12-07', 117))
+
     def test_missing_friday_is_rejected_even_after_metadata_moves_to_monday(self):
         from app.modules.research.candles import completed_rows
         now = datetime(2026, 12, 7, 15, tzinfo=timezone.utc)

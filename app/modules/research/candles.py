@@ -16,6 +16,21 @@ REQUIRED_SESSIONS = 50
 MINIMUM_RELATIVE_VOLUME = 1.5
 
 
+class IncompleteDailyCandle(ValueError):
+    def __init__(self, session, historical):
+        super().__init__('Latest daily candle is incomplete.')
+        self.session = session
+        self.historical = historical
+
+
+def _validate_candle(values):
+    if not all(type(value) in (int, float) and isfinite(value) and value > 0 for value in values):
+        raise ValueError('One or more daily candles are missing valid prices or volume.')
+    o, h, l, c, _ = values
+    if not l <= min(o, c) <= max(o, c) <= h:
+        raise ValueError('Daily candle prices do not reconcile.')
+
+
 def completed_rows(payload, ticker: str, now: datetime, limit: int | None = REQUIRED_SESSIONS, *, require_settled_session=False):
     data = payload['chart']['result'][0]
     meta = data['meta']
@@ -62,12 +77,18 @@ def completed_rows(payload, ticker: str, now: datetime, limit: int | None = REQU
     if gap > 7 or sum((last + timedelta(days=i)).weekday() < 5 for i in range(1, gap + 1)) > 1:
         raise ValueError('Latest completed daily candle is stale.')
     result = [(day, rows[day]) for day in days]
+    if require_settled_session and any(value is None for value in rows[last]):
+        historical = None
+        for day, values in reversed(result[:-1]):
+            try:
+                _validate_candle(values)
+            except ValueError:
+                continue
+            historical = (day, values[3])
+            break
+        raise IncompleteDailyCandle(last, historical)
     for _, values in result:
-        if not all(type(value) in (int, float) and isfinite(value) and value > 0 for value in values):
-            raise ValueError('One or more daily candles are missing valid prices or volume.')
-        o, h, l, c, _ = values
-        if not l <= min(o, c) <= max(o, c) <= h:
-            raise ValueError('Daily candle prices do not reconcile.')
+        _validate_candle(values)
     return result
 
 
@@ -102,6 +123,7 @@ def parse_daily(payload, ticker: str, now: datetime):
 
 
 def load_rows(ticker: str, *, period='6mo', limit=REQUIRED_SESSIONS, timeout=7, require_settled_session=False):
+    incomplete = None
     for host in ('query2.finance.yahoo.com', 'query1.finance.yahoo.com'):
         try:
             url = f'https://{host}/v8/finance/chart/{quote(ticker, safe="")}?range={quote(period, safe="")}&interval=1d&includePrePost=false'
@@ -112,9 +134,14 @@ def load_rows(ticker: str, *, period='6mo', limit=REQUIRED_SESSIONS, timeout=7, 
         try:
             return completed_rows(payload, ticker, datetime.now(timezone.utc), limit,
                                   require_settled_session=require_settled_session)
+        except IncompleteDailyCandle as error:
+            if incomplete is None or (incomplete.historical is None and error.historical is not None):
+                incomplete = error
         except ValueError:
             if not require_settled_session:
                 raise  # Preserve legacy endpoint behavior; the card can try the mirror.
         except (KeyError, IndexError, TypeError, OverflowError, OSError):
             continue
+    if incomplete is not None:
+        raise incomplete
     raise ValueError('Completed daily candles are unavailable from Yahoo Finance.')

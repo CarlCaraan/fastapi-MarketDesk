@@ -2,7 +2,7 @@
 
 from statistics import fmean
 
-from .candles import MINIMUM_RELATIVE_VOLUME, SOURCE, load_rows
+from .candles import IncompleteDailyCandle, MINIMUM_RELATIVE_VOLUME, SOURCE, load_rows
 
 PRIOR_SESSIONS = 20
 
@@ -10,6 +10,12 @@ PRIOR_SESSIONS = 20
 def market_data_check(ticker):
     try:
         rows = load_rows(ticker, period='3mo', limit=PRIOR_SESSIONS + 1, timeout=2.5, require_settled_session=True)
+    except IncompleteDailyCandle as error:
+        historical = None
+        if error.historical is not None:
+            day, close = error.historical
+            historical = {'session_date': day.isoformat(), 'close': close}
+        return {'status': 'incomplete', 'source': SOURCE, 'session_date': error.session.isoformat(), 'historical': historical}
     except ValueError:
         return {'status': 'unavailable'}
 
