@@ -17,6 +17,23 @@ MAX_BYTES = 1_500_000
 _cache = OrderedDict()
 _lock = Lock()
 _quote_title = re.compile(r'\bstock price,\s*news,\s*quote\s*(?:&|and)\s*history(?:\s*[-–—|]\s*Yahoo!? Finance(?:\s+Canada)?)?\s*$', re.I)
+_quote_templates = re.compile(
+    r'\bstock price\s*(?:today\s*)?[|:]\s*(?:[^|]{1,100}\s)?stock quote\b'
+    r'|\bstock price today\s*[|:]\s*quotes?\s*(?:&|and)\s*news\b'
+    r'|\bstock price\s*(?:&|and)\s*data(?:\s*[|–—-].*)?$'
+    r'|\bstock quotes?,\s*company news\s*(?:&|and)\s*chart analysis(?:\s*[|–—-].*)?$'
+    r'|\bstock quote\s*[,|:]?\s*price\s*(?:&|and)\s*forecast(?:\s*[|–—-].*)?$', re.I)
+
+
+def is_quote_page(title, host, path):
+    host = host.removeprefix('www.')
+    return bool(_quote_title.search(title) or _quote_templates.search(title)
+                or ((host == 'finance.yahoo.com' or host.endswith('.finance.yahoo.com'))
+                    and (path == '/quote' or path.startswith('/quote/')))
+                or (host == 'marketwatch.com' and path.startswith(('/investing/stock/', '/investing/fund/')))
+                or (host == 'moomoo.com' and path.startswith('/stock/') and path.strip('/').count('/') == 1)
+                or (host in {'markets.businessinsider.com', 'businessinsider.com'} and path.startswith('/stocks/'))
+                or (host in {'cnn.com', 'money.cnn.com'} and path.startswith(('/markets/stocks/', '/quote/'))))
 
 
 class PlainText(HTMLParser):
@@ -67,9 +84,7 @@ def parse_feed(markup, name, group):
             continue
         # Aggregators sometimes index quote pages instead of articles. Their
         # redirect URLs hide the destination, so also check the page title.
-        yahoo_quote = (url.hostname == 'finance.yahoo.com' or url.hostname.endswith('.finance.yahoo.com')) and (
-            url.path == '/quote' or url.path.startswith('/quote/'))
-        if not title or yahoo_quote or _quote_title.search(title):
+        if not title or is_quote_page(title, url.hostname, url.path):
             continue
         if group == 'market' and not re.search(r'wall street|s\s*&\s*p|nasdaq|stocks?|markets?|dow|fed|treasur|inflation|earnings', title, re.I):
             continue
@@ -119,7 +134,7 @@ def _cluster_articles(rows, prefer_excerpt=False):
     return sorted(articles, key=lambda article: article['published_at'], reverse=True)
 
 
-def snapshot(symbols, ticker='', *, include_publisher_feed=False):
+def current_rows(symbols, ticker='', *, include_publisher_feed=False):
     # A broad watchlist feed can mix companies; search the selected ticker on its own.
     feeds = sources(symbols) if not ticker else (
         ('Google News (ticker)', 'watch', google_feed(f'"{ticker}" (stock OR ETF OR earnings)')),)
@@ -142,6 +157,10 @@ def snapshot(symbols, ticker='', *, include_publisher_feed=False):
                 _cache.popitem(last=False)
     _, checked_at, rows, failed = entry
     now = datetime.now(timezone.utc)
-    articles = _cluster_articles((row for row in rows if now - WINDOW <= row['published_at'] <= now),
-                                 prefer_excerpt=include_publisher_feed)
+    return checked_at, [row for row in rows if now - WINDOW <= row['published_at'] <= now], failed
+
+
+def snapshot(symbols, ticker='', *, include_publisher_feed=False):
+    checked_at, rows, failed = current_rows(symbols, ticker, include_publisher_feed=include_publisher_feed)
+    articles = _cluster_articles(rows, prefer_excerpt=include_publisher_feed)
     return {'checked_at': checked_at, 'articles': articles, 'unavailable_sources': failed}

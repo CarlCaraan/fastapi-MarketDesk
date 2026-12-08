@@ -1,0 +1,95 @@
+[
+  {
+    "id": "chip-export",
+    "ticker": "NVDA",
+    "event_date": "2026-06-02",
+    "query": "US regulators paused Nvidia's H20 chip exports to China",
+    "candidates": [
+      ["export-wrong", "AMD", "2026-06-02", "US regulators paused Nvidia's H20 chip exports to China; AMD was unaffected.", "wrong-company"],
+      ["export-other", "NVDA", "2026-06-02", "Nvidia and Taiwan suppliers expanded an AI chip manufacturing center.", "unrelated-event"],
+      ["export-stale", "NVDA", "2026-05-28", "US regulators paused Nvidia's H20 chip exports to China.", "outside-window"],
+      ["export-paraphrase", "NVDA", "2026-06-03", "Washington put shipments of Nvidia's H20 accelerator to Chinese customers on hold.", "same-event"],
+      ["export-exact", "NVDA", "2026-06-02", "US regulators paused Nvidia's H20 chip exports to China, according to the company notice.", "same-event"]
+    ]
+  },
+  {
+    "id": "cloud-region",
+    "ticker": "MSFT",
+    "event_date": "2026-06-07",
+    "query": "Microsoft delayed the opening of its Malaysia cloud region",
+    "candidates": [
+      ["cloud-near", "MSFT", "2026-06-07", "Microsoft said its Indonesian cloud region would open later than expected.", "unrelated-event"],
+      ["cloud-paraphrase", "MSFT", "2026-06-06", "The Azure launch in Malaysia was pushed back, a Microsoft spokesperson said.", "same-event"],
+      ["cloud-stale", "MSFT", "2026-05-07", "Microsoft delayed the opening of its Malaysia cloud region.", "outside-window"],
+      ["cloud-other", "MSFT", "2026-06-07", "Microsoft extended the support deadline for a subscription billing tool.", "unrelated-event"],
+      ["cloud-wrong", "AMZN", "2026-06-07", "A competitor round-up noted that Microsoft delayed the opening of its Malaysia cloud region.", "wrong-company"]
+    ]
+  },
+  {
+    "id": "recall",
+    "ticker": "TSLA",
+    "event_date": "2026-06-12",
+    "query": "Tesla recalled trucks over an accelerator pedal defect",
+    "candidates": [
+      ["recall-paraphrase", "TSLA", "2026-06-12", "Tesla asked Cybertruck owners to bring vehicles in because the accelerator pedal pad could loosen and jam.", "same-event"],
+      ["recall-unrelated", "TSLA", "2026-06-12", "Tesla recalled sedans in Canada over an improperly mounted rear camera.", "unrelated-event"],
+      ["recall-stale", "TSLA", "2026-06-10", "Tesla recalled trucks over an accelerator pedal defect.", "outside-window"],
+      ["recall-wrong", "F", "2026-06-12", "In a separate story, Tesla recalled trucks over an accelerator pedal defect.", "wrong-company"]
+    ]
+  },
+  {
+    "id": "debt",
+    "ticker": "INTC",
+    "event_date": "2026-06-14",
+    "query": "Intel issued five billion dollars in long-term bonds",
+    "candidates": [
+      ["debt-amount", "INTC", "2026-06-14", "Intel sold three billion dollars in short-term notes through a private placement.", "unrelated-event"],
+      ["debt-paraphrase", "INTC", "2026-06-14", "Intel raised $5 billion by selling bonds with maturities of 10 to 30 years.", "same-event"],
+      ["debt-other", "INTC", "2026-06-14", "Intel cut planned factory spending in Ohio.", "unrelated-event"],
+      ["debt-exact", "INTC", "2026-06-14", "Intel issued five billion dollars in long-term bonds as part of a debt refinancing.", "same-event"]
+    ]
+  },
+  {
+    "id": "dividend",
+    "ticker": "XOM",
+    "event_date": "2026-06-18",
+    "query": "Exxon suspended its quarterly cash dividend",
+    "candidates": [
+      ["dividend-opposite", "XOM", "2026-06-18", "Exxon kept its quarterly cash dividend unchanged despite weak oil prices.", "unrelated-event"],
+      ["dividend-wrong", "CVX", "2026-06-18", "Exxon suspended its quarterly cash dividend.", "wrong-company"],
+      ["dividend-other", "XOM", "2026-06-18", "Exxon began maintenance at a Gulf Coast refinery.", "unrelated-event"]
+    ]
+  },
+  {
+    "id": "insufficient",
+    "ticker": "SNDK",
+    "event_date": "2026-06-20",
+    "query": "Sandisk",
+    "candidates": [
+      ["insufficient-company", "SNDK", "2026-06-20", "Sandisk shares moved higher in early trading.", "insufficient"],
+      ["insufficient-notice", "SNDK", "2026-06-20", "Sandisk published its upcoming investor events calendar.", "insufficient"]
+    ]
+  },
+  {
+    "id": "window-no-hit",
+    "ticker": "AMZN",
+    "event_date": "2026-06-25",
+    "query": "Amazon opened a same-day distribution center in Detroit",
+    "candidates": [
+      ["window-past", "AMZN", "2026-06-19", "Amazon opened a same-day distribution center in Detroit.", "outside-window"],
+      ["window-future", "AMZN", "2026-06-27", "Amazon opened a same-day distribution center in Detroit.", "outside-window"],
+      ["window-wrong", "WMT", "2026-06-25", "Amazon opened a same-day distribution center in Detroit.", "wrong-company"]
+    ]
+  },
+  {
+    "id": "headline-only",
+    "ticker": "AAPL",
+    "event_date": "2026-06-30",
+    "query": "Apple increased the starting price of its cheapest iPhone",
+    "candidates": [
+      ["headline-thin", "AAPL", "2026-06-30", "Apple made a pricing announcement for its iPhone lineup.", "insufficient"],
+      ["headline-near", "AAPL", "2026-06-30", "Apple raised the price of its entry-level iPad.", "unrelated-event"],
+      ["headline-stale", "AAPL", "2026-06-20", "Apple increased the starting price of its cheapest iPhone.", "outside-window"]
+    ]
+  }
+]

@@ -20,6 +20,21 @@ def ticker_articles(*items):
 
 
 class NewsTests(unittest.TestCase):
+    def test_quote_templates_are_not_news_even_behind_aggregator_links(self):
+        now = datetime.now(timezone.utc)
+        titles = [
+            ('ANT Stock Price | Ant Group Stock Quote', 'MarketWatch'),
+            ('Microsoft Stock Price Today | Quotes &amp; News', 'Moomoo'),
+            ('Microsoft Stock Price and Data', 'Business Insider'),
+            ('MSFT Stock Quote Price and Forecast', 'CNN'),
+            ('Tesla Stock Quotes, Company News And Chart Analysis', 'Investor’s Business Daily'),
+        ]
+        actual = 'Why Microsoft stock price fell today | CNN Business'
+        rows = ticker_articles(*(item(title, now, f'https://news.google.com/rss/articles/{i}', source)
+                                  for i, (title, source) in enumerate(titles)),
+                               item(actual, now, 'https://www.cnn.com/2026/12/08/investing/microsoft-stocks'))
+        self.assertEqual([row['title'] for row in rows], [actual])
+
     def test_snapshot_excludes_quote_pages_but_keeps_options_reporting(self):
         now = datetime.now(timezone.utc)
         headline = 'Nvidia options traders brace for a big move after earnings'

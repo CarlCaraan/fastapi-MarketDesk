@@ -2,9 +2,9 @@
 
 <img src="docs/marketdesk.svg" alt="MarketDesk logo" width="40" height="40">
 
-**Version:** `v1.1.3`
+**Version:** `v1.1.5`
 
-**What's new:** Edit one-time expenses or replace a recurring expense series. Apply [`sql/015_expense_edit.sql`](sql/015_expense_edit.sql) to enable saving edits.
+**What's new:** Watchlist news can show measured price and volume around publication for one verified issuer, and source-backed scenarios for supported events. When either is unavailable, the analysis explains why. Price moves are not attributed to the article. No database migration for this release.
 
 The API for MarketDesk, a personal investing and stock research workspace.
 
