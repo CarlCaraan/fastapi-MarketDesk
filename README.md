@@ -2,9 +2,9 @@
 
 <img src="docs/marketdesk.svg" alt="MarketDesk logo" width="40" height="40">
 
-**Version:** `v1.1.5`
+**Version:** `v1.1.7`
 
-**What's new:** Watchlist news can show measured price and volume around publication for one verified issuer, and source-backed scenarios for supported events. When either is unavailable, the analysis explains why. Price moves are not attributed to the article. No database migration for this release.
+**What's new:** Watchlist news can verify the buyer, exact target and deal stage for supported acquisitions using dated official releases. The deal price appears only when the source states it. Scenarios remain separate from measured trading; observation is regular-session only and covers the buyer for verified deals. No database migration for this release.
 
 The API for MarketDesk, a personal investing and stock research workspace.
 

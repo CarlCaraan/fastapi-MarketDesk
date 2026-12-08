@@ -21,6 +21,26 @@ def row(title, url=GOOGLE, published=NOW):
 
 
 class NewsEventTests(unittest.TestCase):
+    def test_anthropic_headline_recognizes_issuer_but_separates_hours_from_claim_verification(self):
+        headline = 'ANT: Anthropic Stock Slides 8% as CEO Calls for Global Pause in AI Development'
+        publication = datetime.fromisoformat('2026-12-08T14:44:00+08:00')
+        with patch.object(analysis, 'load_public') as fetch, patch.object(analysis, 'ask_qwen') as model:
+            data = analysis.analyze(row(headline, published=publication), [])
+        self.assertEqual([(c['ticker'], c['relevance']) for c in data['companies']], [('ANT', 'mentioned')])
+        self.assertEqual(data['evidence_status'], 'insufficient')
+        self.assertEqual(data['reaction']['observed_reason'], 'Published outside U.S. regular trading hours.')
+        self.assertEqual(data['reaction']['possible_reason'], 'Headline only; CEO remarks not independently verified.')
+        self.assertIsNone(data['reaction']['observation'])
+        self.assertIsNone(data['reaction']['possible'])
+        fetch.assert_not_called()
+        model.assert_not_called()
+
+    def test_issuer_match_recognizes_explicit_tickers_without_accepting_bare_short_words(self):
+        self.assertEqual(analysis.companies_in('$NVDA files its latest report'), ['NVDA'])
+        self.assertEqual(analysis.companies_in('NASDAQ: ANT CEO speaks'), ['ANT'])
+        self.assertEqual(analysis.companies_in('ANT species found in new study'), [])
+        self.assertCountEqual(analysis.companies_in('ANT: Microsoft joins a consortium'), ['ANT', 'MSFT'])
+
     def check(self, title, pages, *, url=GOOGLE, filter_ticker='NVDA'):
         rows = [row(title, url), *(row(title, link) for link in pages if link != url)]
         with TestClient(app, base_url=ORIGIN, client=('127.0.0.1', 1234),

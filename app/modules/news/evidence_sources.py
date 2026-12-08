@@ -17,6 +17,7 @@ ORIGINS = {
     'finance.yahoo.com': ('Yahoo Finance', r'/news/[A-Za-z0-9-]+\.html', None),
     'www.microsoft.com': ('Microsoft', r'/en-us/Investor/earnings/FY-\d{4}-Q[1-4]/press-release-webcast/?', 'MSFT'),
     'nvidianews.nvidia.com': ('NVIDIA', r'/news/[A-Za-z0-9-]+/?', 'NVDA'),
+    'newsroom.amd.com': ('AMD', r'/news/[A-Za-z0-9-]+/', 'AMD'),
     'www.apple.com': ('Apple', r'/newsroom/\d{4}/\d{2}/[A-Za-z0-9-]+/?', 'AAPL'),
 }
 
@@ -70,7 +71,7 @@ def parse_time(value):
 
 
 class ArticleHTML(HTMLParser):
-    def __init__(self, issuer=None):
+    def __init__(self, issuer=None, acquisition=False):
         super().__init__()
         self.issuer = issuer
         self.containers = []
@@ -84,6 +85,10 @@ class ArticleHTML(HTMLParser):
         self.apple_div_depth = 0
         self.apple_dates = []
         self.apple_date = None
+        self.acquisition = acquisition
+        self.release_body_depth = 0
+        self.release_date = None
+        self.release_dates = []
 
     def handle_starttag(self, tag, attrs):
         attrs = dict(attrs)
@@ -96,13 +101,20 @@ class ArticleHTML(HTMLParser):
             self.ignored.append(tag)
         if tag == 'article' or self.issuer and tag == 'main':
             self.containers.append(tag)
+        if self.acquisition and tag == 'div' and not self.ignored:
+            classes = (attrs.get('class') or '').split()
+            if (self.release_body_depth or 'article-body' in classes
+                    and (self.issuer == 'NVDA' or 'article' in self.containers)):
+                self.release_body_depth += 1
+            if self.issuer == 'NVDA' and 'article-date' in classes:
+                self.release_date = []
         if self.issuer == 'AAPL' and 'main' in self.containers and not self.ignored:
             classes = (attrs.get('class') or '').split()
             if tag == 'div' and (self.apple_div_depth or 'pagebody-copy' in classes):
                 self.apple_div_depth += 1
             if tag == 'span' and 'category-eyebrow__date' in classes:
                 self.apple_date = []
-        if self.containers and not self.ignored and tag == 'p':
+        if (self.release_body_depth if self.acquisition else self.containers) and not self.ignored and tag == 'p':
             self.paragraph = []
 
     def handle_data(self, value):
@@ -111,12 +123,20 @@ class ArticleHTML(HTMLParser):
         if self.paragraph is not None and not self.ignored:
             self.paragraph.append(value)
         if not self.ignored:
+            if self.release_date is not None:
+                self.release_date.append(value)
             if self.apple_div_depth:
                 self.apple_copy.append(value)
             if self.apple_date is not None:
                 self.apple_date.append(value)
 
     def handle_endtag(self, tag):
+        if self.acquisition and tag == 'div' and not self.ignored:
+            if self.release_body_depth:
+                self.release_body_depth -= 1
+            if self.release_date is not None:
+                self.release_dates.append(event_date(' '.join(''.join(self.release_date).split())))
+                self.release_date = None
         if not self.ignored and tag == 'div' and self.apple_div_depth:
             self.apple_div_depth -= 1
             if not self.apple_div_depth:
@@ -145,8 +165,8 @@ class ArticleHTML(HTMLParser):
             self.paragraph = None
 
 
-def parse_article(raw, issuer=None):
-    parser = ArticleHTML(issuer)
+def parse_article(raw, issuer=None, *, acquisition=False):
+    parser = ArticleHTML(issuer, acquisition=acquisition)
     parser.feed(raw.decode('utf-8', errors='replace'))
     allowed_types = {'Article', 'NewsArticle', 'ReportageNewsArticle', 'PressRelease'}
     item = next((obj for obj in parser.objects if isinstance(obj, dict) and (
@@ -156,6 +176,12 @@ def parse_article(raw, issuer=None):
     title = item.get('headline') or parser.meta.get('og:title')
     raw_date = item.get('datePublished') or parser.meta.get('article:published_time') or parser.meta.get('datePublished')
     published = parse_time(raw_date)
+    if acquisition and issuer == 'NVDA':
+        # This newsroom marks the press release's date visibly, without a timestamp.
+        release_day = parser.release_dates[0] if len(parser.release_dates) == 1 else None
+        if not release_day or published and published.date() != release_day:
+            return None
+        published = published or release_day
     # Apple Newsroom uses a visible dateline and sometimes an ISO day followed by Z.
     if issuer == 'AAPL' and not published and isinstance(raw_date, str) and re.fullmatch(r'\d{4}-\d{2}-\d{2}Z?', raw_date):
         if (day := event_date(raw_date.removesuffix('Z'))) and parser.apple_dates == [day]:
@@ -166,7 +192,7 @@ def parse_article(raw, issuer=None):
         author = author[0]
     byline = author.get('name') if isinstance(author, dict) and author.get('@type') == 'Person' else None
     body = item.get('articleBody')
-    paragraphs = parser.paragraphs or (body.splitlines()[:160] if isinstance(body, str) and '<' not in body else [])
+    paragraphs = parser.paragraphs or (body.splitlines()[:160] if not acquisition and isinstance(body, str) and '<' not in body else [])
     # Microsoft IR's dated results are not marked up as articles. Require its visible
     # issuer dateline and press-release heading before accepting this special format.
     if issuer == 'MSFT' and not published:

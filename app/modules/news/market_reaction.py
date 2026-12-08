@@ -120,6 +120,30 @@ def _session(day):
     return datetime.combine(day, time(9, 30), NY), datetime.combine(day, time(close_hour), NY)
 
 
+def published_outside_regular_hours(published_at: datetime) -> bool:
+    """Check the schedule without looking up any prices or implying issuer verification."""
+    if not isinstance(published_at, datetime) or published_at.utcoffset() is None:
+        return False
+    try:
+        local = published_at.astimezone(NY)
+        session = _session(local.date())
+    except (ValueError, OverflowError, ObservationUnavailable):
+        return False
+    return session is None or not session[0] <= local < session[1]
+
+
+def published_in_premarket(published_at: datetime) -> bool:
+    """Label a scheduled session's 04:00–09:30 ET premarket without market I/O."""
+    if not isinstance(published_at, datetime) or published_at.utcoffset() is None:
+        return False
+    try:
+        local = published_at.astimezone(NY)
+        session = _session(local.date())
+    except (ValueError, OverflowError, ObservationUnavailable):
+        return False
+    return session is not None and time(4) <= local.time() < session[0].time()
+
+
 def _window(ticker, published_at, now):
     if not isinstance(ticker, str) or not SYMBOL.fullmatch(ticker):
         raise ObservationUnavailable('A supported U.S. equity ticker is required.')
