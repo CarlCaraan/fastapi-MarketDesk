@@ -4,6 +4,7 @@ from statistics import fmean
 
 from .candles import IncompleteDailyCandle, MINIMUM_RELATIVE_VOLUME, SOURCE, load_rows
 from .ticker_sentiment import ticker_sentiment
+from .technical_checks import daily_technical_checks
 
 PRIOR_SESSIONS = 20
 
@@ -18,13 +19,17 @@ def _sentiment(rows):
 
 def market_data_check(ticker):
     try:
-        rows = load_rows(ticker, period='3mo', limit=PRIOR_SESSIONS + 1, timeout=2.5, require_settled_session=True)
+        try:
+            rows = load_rows(ticker, period='1y', limit=201, timeout=2.5, require_settled_session=True)
+        except ValueError:
+            # Preserve the baseline if older candles cannot be validated.
+            rows = load_rows(ticker, period='3mo', limit=PRIOR_SESSIONS + 1, timeout=2.5, require_settled_session=True)
     except IncompleteDailyCandle as error:
         historical = None
         if error.historical is not None:
             day, close = error.historical
             historical = {'session_date': day.isoformat(), 'close': close}
-            score = _sentiment(error.history)
+            score = _sentiment(error.history[-(PRIOR_SESSIONS + 1):])
             if score is not None and error.history[-1][0] == day:
                 historical['fear_greed'] = score
         return {'status': 'incomplete', 'source': SOURCE, 'session_date': error.session.isoformat(), 'historical': historical}
@@ -33,7 +38,8 @@ def market_data_check(ticker):
 
     # Ang huling completed candle lang ang sinusuri. Huwag isama sa sariling baseline.
     day, (_, _, _, close, volume) = rows[-1]
-    prior = [values for _, values in rows[:-1]]
+    recent = rows[-(PRIOR_SESSIONS + 1):]
+    prior = [values for _, values in recent[:-1]]
     full_window = len(prior) == PRIOR_SESSIONS
     high = max((row[1] for row in prior), default=None)
     low = min((row[2] for row in prior), default=None)
@@ -47,5 +53,8 @@ def market_data_check(ticker):
         'volume_threshold': MINIMUM_RELATIVE_VOLUME,
         'relation': ('above' if close > high else 'below' if close < low else 'inside') if full_window else None,
         'volume_meets_threshold': relative >= MINIMUM_RELATIVE_VOLUME if full_window else None,
-        'fear_greed': _sentiment(rows),
+        'fear_greed': _sentiment(recent),
+        'technical_checks': daily_technical_checks(rows, prior_low=low if full_window else None,
+                                                   relative_volume=relative if full_window else None,
+                                                   volume_threshold=MINIMUM_RELATIVE_VOLUME),
     }

@@ -11,6 +11,18 @@ def candles(close, volume, count=21):
 
 
 class MarketDataCheckTests(unittest.TestCase):
+    def test_indicator_checks_are_measured_from_daily_candles(self):
+        from app.modules.research.chart_market_data import market_data_check
+        rows = [(date(2026, 12, 4) - timedelta(days=200 - i), (100, 110, 90, 100, 1000)) for i in range(201)]
+        with patch('app.modules.research.chart_market_data.load_rows', return_value=rows):
+            result = market_data_check('TEST')
+        checks = result['technical_checks']
+        self.assertEqual(len(checks), 9)
+        self.assertEqual({key: checks[key]['value'] for key in checks if key != 'candlestick'},
+                         dict(rsi=50, macd=0, ema20=100, sma50=100, sma200=100, atr=20, support=90, volume=1))
+        self.assertEqual(checks['candlestick']['label'], 'Neither pattern detected')
+        self.assertEqual(result['prior_sessions'], 20)
+
     def test_complete_prior_window_can_score_as_history_but_not_daily_bias(self):
         from app.modules.research import candles as source, chart_market_data, decision_summary
         days = [date(2026, 12, 7) - timedelta(days=i) for i in reversed(range(40))]
@@ -129,6 +141,7 @@ class MarketDataCheckTests(unittest.TestCase):
         self.assertIsNone(result['relation'])
         self.assertIsNone(result['volume_meets_threshold'])
         self.assertIsNone(result['fear_greed'])
+        self.assertIsNone(result['technical_checks']['sma200'])
 
     def test_unavailable_or_stale_has_no_metrics(self):
         from app.modules.research.chart_market_data import market_data_check

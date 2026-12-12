@@ -1,0 +1,41 @@
+import unittest
+from datetime import date
+from unittest.mock import patch
+from fastapi.testclient import TestClient
+from app.main import app
+from app.modules.auth.dependencies import require_local_session
+from app.modules.research import router
+
+
+class CatalystTests(unittest.TestCase):
+    def test_evidence_is_exact_recent_filing_metadata(self):
+        from app.modules.research.catalysts import filing_events
+        data = {'cik': '0001045810', 'tickers': ['NVDA'], 'filings': {'recent': {
+            'form': ['8-K', '8-K', '8-K', '10-Q', '8-K'],
+            'filingDate': ['2026-12-09', '2026-11-17', '2026-07-01', '2026-12-09', '2026-12-10'],
+            'accessionNumber': [f'0001045810-26-{i:06}' for i in range(5)],
+            'primaryDocument': ['nvda.htm', 'nvda.htm', 'nvda.htm', 'nvda.htm', '../elsewhere.htm'],
+            'items': ['4.02,9.01', '2.02', '1.03', '2.02', '1.03'],
+        }}}
+        events = filing_events(data, 'NVDA', 1045810, date(2026, 12, 12))
+        self.assertEqual([event['item'] for event in events], ['4.02', '2.02'])
+        self.assertEqual(events[0]['accession'], '0001045810-26-000000')
+        self.assertEqual(events[0]['form'], '8-K')
+        self.assertIn('does not establish fraud', events[0]['boundary'])
+        self.assertIn('does not establish a beat or miss', events[1]['boundary'])
+        self.assertTrue(events[0]['url'].endswith('/1045810/000104581026000000/nvda.htm'))
+        with self.assertRaises(ValueError):
+            filing_events(data, 'AMD', 1045810, date(2026, 12, 12))
+
+    def test_endpoint_rejects_untracked_symbols_before_loading_sources(self):
+        client = TestClient(app)
+        url = '/api/v1/research/catalysts?ticker=NVDA'
+        self.assertIn(client.get(url).status_code, (401, 403))
+        app.dependency_overrides[require_local_session] = lambda: None
+        try:
+            with patch.object(router, 'snapshot') as snapshot, patch.object(router, 'load_watchlist', return_value=[]), patch.object(router.catalysts, 'load_catalysts') as load:
+                snapshot.return_value.holdings = []
+                self.assertEqual(client.get(url).status_code, 422)
+                load.assert_not_called()
+        finally:
+            app.dependency_overrides.pop(require_local_session, None)

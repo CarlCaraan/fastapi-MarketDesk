@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, HTTPException, Request, Response
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from fastapi.exceptions import RequestValidationError
 from fastapi.routing import APIRoute
 from sqlalchemy.exc import SQLAlchemyError
@@ -6,7 +6,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from app.modules.auth.dependencies import HEADERS, require_local_session
 from app.modules.portfolio.service import snapshot
 from app.modules.watchlist.service import load_watchlist
-from . import chart_review, service
+from . import catalysts, chart_review, fundamentals, service
 
 
 class PrivateRoute(APIRoute):
@@ -25,6 +25,34 @@ class PrivateRoute(APIRoute):
 # Kailangan ng valid local session bago makapasok sa alinmang research endpoint.
 router = APIRouter(prefix='/api/v1/research', tags=['research'], route_class=PrivateRoute,
                    dependencies=[Depends(require_local_session)])
+
+
+@router.get('/fundamentals')
+def review_fundamentals(response: Response, ticker: str = Query(pattern=r'^[A-Z][A-Z0-9.-]{0,11}$')):
+    response.headers.update(HEADERS)
+    try:
+        group_for(ticker)
+    except SQLAlchemyError:
+        raise HTTPException(503, 'Research sources unavailable', headers=HEADERS) from None
+    return {'ticker': ticker, **fundamentals.load_fundamentals(ticker)}
+
+
+@router.get('/catalysts')
+def review_catalysts(response: Response, ticker: str = Query(pattern=r'^[A-Z][A-Z0-9.-]{0,11}$')):
+    response.headers.update(HEADERS)
+    try:
+        group_for(ticker)
+    except SQLAlchemyError:
+        raise HTTPException(503, 'Research sources unavailable', headers=HEADERS) from None
+    return {'ticker': ticker, **catalysts.load_catalysts(ticker)}
+
+
+def group_for(ticker):
+    if any(row.symbol == ticker and row.shares > 0 for row in snapshot().holdings):
+        return 'Current Holdings'
+    if ticker in load_watchlist():
+        return 'Watchlist'
+    raise HTTPException(422, 'Choose a ticker from Holdings or Watchlist', headers=HEADERS)
 
 
 @router.post('/generate', max_body_size=2 * 1024**2)
@@ -51,12 +79,7 @@ def run_research(body, response: Response, generate_result):
         raise HTTPException(422, 'Invalid chart image', headers=HEADERS) from None
     try:
         # Current Holdings ang priority kung nasa holdings at watchlist ang ticker.
-        if any(row.symbol == body.ticker and row.shares > 0 for row in snapshot().holdings):
-            group = 'Current Holdings'
-        elif body.ticker in load_watchlist():
-            group = 'Watchlist'
-        else:
-            raise HTTPException(422, 'Choose a ticker from Holdings or Watchlist', headers=HEADERS)
+        group = group_for(body.ticker)
         # Para sa chart-review, dito na papasok sa chart_review.review():
         # gamitin ang local Ollama para basahin ang ticker sa screenshot,
         # tapos i-review ang chart kasama ang nakuhang patterns at news.
