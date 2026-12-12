@@ -11,6 +11,7 @@ from urllib.request import urlopen
 
 from .candles import load_rows
 from .market_data import MARKET_BENCHMARK, sector_benchmark
+from .market_sentiment import load_vix, sentiment_snapshot
 
 
 def market_snapshot(stock, market, sector_symbol, sector_rows):
@@ -71,17 +72,26 @@ def _prices(symbol):
         return []
 
 
+def _sector_prices(ticker, sic, hour):
+    try:
+        # SEC SIC 3674 is the semiconductor industry. Use a sector proxy only when identified.
+        sector = 'SOXX' if sic == '3674' else sector_benchmark(ticker, hour)
+    except HTTPException:
+        sector = MARKET_BENCHMARK
+    return (None, []) if sector == MARKET_BENCHMARK else (sector, _prices(sector))
+
+
 def load_context(ticker, sic=None):
-    hour = int(monotonic() // 3600)
-    with ThreadPoolExecutor(max_workers=4) as pool:
-        stock = pool.submit(_prices, ticker)
-        broad = pool.submit(_prices, MARKET_BENCHMARK)
-        rate = pool.submit(_safe_rate, date.today(), hour)
-        try:
-            # SEC SIC 3674 is the semiconductor industry. Use a sector proxy only when identified.
-            sector = 'SOXX' if sic == '3674' else sector_benchmark(ticker, hour)
-        except HTTPException:
-            sector = MARKET_BENCHMARK
-        # The market proxy is never relabelled as a sector ETF.
-        sector_rows = _prices(sector) if sector != MARKET_BENCHMARK else []
-        return {'market': market_snapshot(stock.result(), broad.result(), sector, sector_rows), 'fed': rate.result()}
+    hour, today = int(monotonic() // 3600), date.today()
+    with ThreadPoolExecutor(max_workers=7) as pool:
+        prices = {symbol: pool.submit(_prices, symbol) for symbol in dict.fromkeys((ticker, MARKET_BENCHMARK, 'QQQ', 'RSP'))}
+        sector_future = pool.submit(_sector_prices, ticker, sic, hour)
+        rate = pool.submit(_safe_rate, today, hour)
+        vix = pool.submit(load_vix, today, hour)
+        stock, broad, nasdaq, equal_weight = (prices[symbol].result() for symbol in (ticker, MARKET_BENCHMARK, 'QQQ', 'RSP'))
+        sector, sector_rows = sector_future.result()
+        return {
+            'market': market_snapshot(stock, broad, sector, sector_rows),
+            'fed': rate.result(),
+            'sentiment': sentiment_snapshot(stock, broad, nasdaq, sector, sector_rows, equal_weight, vix.result()),
+        }
