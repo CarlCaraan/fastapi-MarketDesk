@@ -4,6 +4,8 @@ __pycache__/
 .env
 .env.*
 !.env.example
+/sec-contact.local.json
+/.sec-contact-*.tmp
 /local_reports/
 *.pdf
 

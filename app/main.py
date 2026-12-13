@@ -15,8 +15,9 @@ from app.modules.watchlist.router import router as watchlist_router
 from app.modules.news.router import router as news_router
 from app.modules.technical_analysis.router import router as technical_analysis_router
 from app.modules.research.router import router as research_router
+from app.modules.settings.router import router as settings_router
 
-APP_VERSION = "2.5.5"
+APP_VERSION = "2.6.1"
 
 # Gumawa ng FastAPI app, tapos ikabit ang routes ng bawat feature.
 app = FastAPI(title="Market Desk API", version=APP_VERSION)
@@ -32,6 +33,7 @@ app.include_router(watchlist_router)
 app.include_router(news_router)
 app.include_router(technical_analysis_router)
 app.include_router(research_router)
+app.include_router(settings_router)
 
 
 @app.get("/health")

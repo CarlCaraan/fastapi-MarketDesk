@@ -1,7 +1,6 @@
 """Annual US GAAP facts from SEC filings; no inference or trading signal."""
 
 import json
-import os
 import re
 from datetime import date
 from functools import lru_cache
@@ -10,8 +9,7 @@ from math import isfinite
 from time import monotonic
 from urllib.request import Request, build_opener
 
-from dotenv import dotenv_values
-from app.core.database import ENV_FILE
+from app.modules.settings.service import ContactUnavailable, load_sec_contact
 from ..models.service import NoRedirect
 
 TICKERS = 'https://www.sec.gov/files/company_tickers.json'
@@ -22,12 +20,21 @@ EPS = 'EarningsPerShareDiluted'
 OPERATING = 'NetCashProvidedByUsedInOperatingActivities'
 CAPEX = 'PaymentsToAcquirePropertyPlantAndEquipment'
 PRODUCTIVE_ASSETS = 'PaymentsToAcquireProductiveAssets'
+SEC_CLIENT = 'MarketDesk local financial research'
+
+
+def _document(url, window):
+    try:
+        email = load_sec_contact().email
+    except ContactUnavailable:
+        email = None
+    # A cached document for another contact must not delay use of a changed setting.
+    return _cached_document(url, window, email)
 
 
 @lru_cache(maxsize=48)
-def _document(url, _window):
-    agent = (os.getenv('MARKETDESK_SEC_USER_AGENT') or dotenv_values(ENV_FILE, interpolate=False).get('MARKETDESK_SEC_USER_AGENT')
-             or 'MarketDesk local financial research')
+def _cached_document(url, _window, email):
+    agent = f'{SEC_CLIENT} {email}' if email else SEC_CLIENT
     request = Request(url, headers={'User-Agent': agent, 'Accept': 'text/plain' if url == LEGACY_TICKERS else 'application/json'})
     with build_opener(NoRedirect()).open(request, timeout=4) as response:
         limit = 20 * 1024**2
