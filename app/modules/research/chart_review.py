@@ -12,6 +12,7 @@ from app.modules.technical_analysis.images import MAX_IMAGE_CHARS
 from app.modules.technical_analysis.service import list_patterns
 from .chart_market_data import market_data_check
 from .decision_summary import summarize_decision
+from .fund_evidence import registered_fund_names
 from .issuer import issuer_names
 from .service import MODEL, ResearchUnavailable, _generation, chat_json, visual_references
 
@@ -144,7 +145,8 @@ def review(body: ChartReviewInput, group: str):
         rows = [dict(row) for row in list_patterns() if row['image']]
         by_id = {str(row['id']): row for row in rows}
         feed = snapshot((), ticker=body.ticker, include_publisher_feed=True)
-        names = issuer_names(body.ticker) if feed['articles'] else ()
+        fund_names = registered_fund_names(body.ticker)
+        names = fund_names or (issuer_names(body.ticker) if feed['articles'] else ())
         candidates = []
         for row in feed['articles']:
             if not usable_url(row['url']):
@@ -169,10 +171,14 @@ def review(body: ChartReviewInput, group: str):
                        'examples': [{'number': number} for number in numbered]}
             if final:
                 context['news'] = news
+                if fund_names:
+                    context.update(asset_type='ETF', fund_name=fund_names[0])
             remaining = deadline - monotonic()
             if remaining <= 0:
                 raise ResearchUnavailable('Chart review timed out. Try again when local Ollama is ready.')
-            answer = chat_json(context, MATCH_PROMPT + (NEWS_PROMPT if final else ''),
+            etf_news = (' For an ETF, direct evidence must explicitly cover the fund, not merely its sponsor, '
+                        'holdings, or benchmark. Those may be context only.') if final and fund_names else ''
+            answer = chat_json(context, MATCH_PROMPT + (NEWS_PROMPT if final else '') + etf_news,
                                ChartSummary if final else VisualMatch, body.image, sheet,
                                timeout=remaining, num_predict=575 if final else 150)
             selected = (numbered.get(answer['pattern_number'])

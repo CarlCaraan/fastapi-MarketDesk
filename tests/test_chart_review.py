@@ -21,6 +21,27 @@ class ChartReviewTests(unittest.TestCase):
         self.prices = prices.start()
         self.addCleanup(prices.stop)
 
+    def test_etf_news_uses_fund_identity_not_the_sponsor(self):
+        from app.modules.research import chart_review
+
+        def article(title, slug):
+            return {'title': title, 'source': 'Publisher', 'url': f'https://example.com/{slug}',
+                    'published_at': datetime.now(timezone.utc)}
+
+        actual = article('Invesco Nasdaq 100 ETF updated its prospectus', 'fund')
+        sponsor = article('Invesco reports earnings', 'sponsor')
+        with patch.object(chart_review, 'list_patterns', return_value=[]), \
+             patch.object(chart_review, 'issuer_names', return_value=('Invesco',)) as issuer, \
+             patch.object(chart_review, 'snapshot', return_value={'articles': [sponsor, actual], 'unavailable_sources': []}), \
+             patch.object(chart_review, 'chat_json', side_effect=[{'ticker': 'QQQM'}, {
+                 'pattern_number': None, 'visual_basis': '', 'similarity': 'none',
+                 'news_picks': [{'number': i, 'relevance': 'direct', 'field': 'title', 'kind': 'reported'} for i in (1, 2)],
+             }]) as chat:
+            result = chart_review.review(chart_review.ChartReviewInput(ticker='QQQM', image='fixture', chart_range='1W'), 'Watchlist')
+        issuer.assert_not_called()
+        self.assertEqual([item['title'] for item in result['news']], [actual['title']])
+        self.assertEqual(chat.call_args.args[0]['asset_type'], 'ETF')
+
     def test_truncated_nimble_response_preserves_chart_and_news(self):
         from app.modules.research import chart_review, decision_summary
 

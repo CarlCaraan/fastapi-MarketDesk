@@ -8,6 +8,15 @@ from app.modules.research import router
 
 
 class CatalystTests(unittest.TestCase):
+    def test_registered_etf_keeps_market_context_without_company_filings(self):
+        from app.modules.research import catalysts
+        with patch.object(catalysts, '_filings', return_value={'status': 'available', 'events': []}) as filings, \
+             patch.object(catalysts, 'load_context', return_value={'sentiment': None}) as context:
+            result = catalysts.load_catalysts('QQQM')
+        filings.assert_not_called()
+        context.assert_called_once_with('QQQM')
+        self.assertEqual(result, {'status': 'unavailable', 'context': {'sentiment': None}})
+
     def test_evidence_is_exact_recent_filing_metadata(self):
         from app.modules.research.catalysts import filing_events
         data = {'cik': '0001045810', 'tickers': ['NVDA'], 'filings': {'recent': {

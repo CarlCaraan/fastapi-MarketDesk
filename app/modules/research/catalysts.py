@@ -6,6 +6,7 @@ from time import monotonic
 
 from .fundamentals import _document, resolve_cik
 from .catalyst_data import load_context
+from .fund_evidence import registered_fund_names
 
 SUBMISSIONS = 'https://data.sec.gov/submissions/CIK{cik:010}.json'
 LOOKBACK_DAYS = 90
@@ -108,6 +109,9 @@ def _filings(ticker):
 
 
 def load_catalysts(ticker):
+    # Keep market context, but company 8-Ks and SIC are not ETF evidence.
+    if registered_fund_names(ticker):
+        return {'status': 'unavailable', 'context': load_context(ticker)}
     filings = _filings(ticker)
     sic = filings.pop('sic', None)
     return {**filings, 'context': load_context(ticker, sic)}
