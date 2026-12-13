@@ -31,6 +31,17 @@ class FundamentalsTests(unittest.TestCase):
         self.assertEqual(result['free_cash_flow'], {'current': 20, 'prior': 8})
         self.assertEqual(result['net_income'], {'current': 18, 'prior': 10})
         self.assertTrue(result['source_url'].endswith(f'/{accession}-index.htm'))
+        revenue_rows = tags['RevenueFromContractWithCustomerExcludingAssessedTax']['units']['USD']
+        amended = dict(revenue_rows[0], form='10-K/A', accn='0000002488-26-000002', filed='2026-03-01')
+        revenue_rows.append(amended)
+        self.assertEqual(annual_metrics({'cik': 2488, 'facts': {'us-gaap': tags}}, 2488), result)
+        revenue_rows.pop()
+        for tag in tags.values():
+            for values in tag['units'].values():
+                values.extend([dict(row, form='10-K/A', accn=amended['accn'], filed=amended['filed']) for row in values[:2]])
+        complete_amendment = annual_metrics({'cik': 2488, 'facts': {'us-gaap': tags}}, 2488)
+        self.assertTrue(complete_amendment['source_url'].endswith(f"/{amended['accn']}-index.htm"))
+        self.assertEqual(complete_amendment['eps'], result['eps'])
         tags.pop('PaymentsToAcquirePropertyPlantAndEquipment')
         fallback = annual_metrics({'cik': 2488, 'facts': {'us-gaap': tags}}, 2488)
         self.assertEqual(fallback['free_cash_flow'], {'current': 16, 'prior': 5})

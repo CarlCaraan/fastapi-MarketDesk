@@ -11,6 +11,18 @@ def candles(close, volume, count=21):
 
 
 class MarketDataCheckTests(unittest.TestCase):
+    def test_failed_short_retry_preserves_specific_incomplete_observation(self):
+        from app.modules.research import candles as source, chart_market_data, decision_summary
+        history = candles(102, 1000)
+        missing = source.IncompleteDailyCandle(date(2026, 12, 7), (history[-1][0], 102), history)
+        with patch.object(chart_market_data, 'load_rows', side_effect=[missing, ValueError('feed unavailable')]):
+            result = chart_market_data.market_data_check('TEST')
+        self.assertEqual((result['status'], result['session_date']), ('incomplete', '2026-12-07'))
+        self.assertEqual(result['historical']['close'], 102)
+        self.assertIn('fear_greed', result['historical'])
+        self.assertNotIn('relative_volume', result)
+        self.assertEqual(decision_summary.summarize_decision(result, None, [], timeout=20)['reason'], 'daily_incomplete')
+
     def test_indicator_checks_are_measured_from_daily_candles(self):
         from app.modules.research.chart_market_data import market_data_check
         rows = [(date(2026, 12, 4) - timedelta(days=200 - i), (100, 110, 90, 100, 1000)) for i in range(201)]

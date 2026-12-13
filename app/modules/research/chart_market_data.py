@@ -18,13 +18,19 @@ def _sentiment(rows):
 
 
 def market_data_check(ticker):
-    try:
+    incomplete = []
+    for period, limit in (('1y', 201), ('3mo', PRIOR_SESSIONS + 1)):
         try:
-            rows = load_rows(ticker, period='1y', limit=201, timeout=2.5, require_settled_session=True)
+            rows = load_rows(ticker, period=period, limit=limit, timeout=2.5, require_settled_session=True)
+            break
+        except IncompleteDailyCandle as error:
+            incomplete.append(error)
         except ValueError:
-            # Preserve the baseline if older candles cannot be validated.
-            rows = load_rows(ticker, period='3mo', limit=PRIOR_SESSIONS + 1, timeout=2.5, require_settled_session=True)
-    except IncompleteDailyCandle as error:
+            continue
+    else:
+        if not incomplete:
+            return {'status': 'unavailable'}
+        error = max(incomplete, key=lambda item: (item.session, item.historical is not None, len(item.history)))
         historical = None
         if error.historical is not None:
             day, close = error.historical
@@ -33,8 +39,6 @@ def market_data_check(ticker):
             if score is not None and error.history[-1][0] == day:
                 historical['fear_greed'] = score
         return {'status': 'incomplete', 'source': SOURCE, 'session_date': error.session.isoformat(), 'historical': historical}
-    except ValueError:
-        return {'status': 'unavailable'}
 
     # Ang huling completed candle lang ang sinusuri. Huwag isama sa sariling baseline.
     day, (_, _, _, close, volume) = rows[-1]

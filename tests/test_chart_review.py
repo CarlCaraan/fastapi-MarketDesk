@@ -133,8 +133,9 @@ class ChartReviewTests(unittest.TestCase):
             chat.return_value['ticker'] = None
             unreadable = client.post(PATH, json=payload, headers=HEADERS)
         self.assertEqual(mismatch.status_code, 422)
-        self.assertIn('WMT', mismatch.json()['detail'])
+        self.assertNotIn('WMT', mismatch.json()['detail'])
         self.assertIn('NVDA', mismatch.json()['detail'])
+        self.assertIn('Could not verify', mismatch.json()['detail'])
         self.assertEqual(unreadable.status_code, 422)
         self.assertIn('ticker is visible', unreadable.json()['detail'])
         patterns.assert_not_called()
@@ -142,6 +143,29 @@ class ChartReviewTests(unittest.TestCase):
         self.assertEqual(chat.call_count, 2)
         self.prices.assert_not_called()
         self.assertEqual(chat.call_args.args[0], {})  # No selected ticker in the recognition prompt.
+
+    def test_direct_issuer_evidence_is_shortlisted_before_unrelated_material_headlines(self):
+        from app.modules.research import chart_review
+        now = datetime.now(timezone.utc)
+        stories = [dict(title=f'Other issuer {i} reports earnings', source='Wire', url=f'https://example.com/{i}',
+                        published_at=now) for i in range(chart_review.NEWS_LIMIT)]
+        target = dict(title='Chipmaker opens new office', summary='NVIDIA confirmed the opening.',
+                      source='Publisher', url='https://example.com/direct', published_at=now)
+
+        def model(context, *args, **kwargs):
+            if not context:
+                return {'ticker': 'NVDA'}
+            return dict(pattern_number=None, visual_basis='', similarity='none', news_picks=[
+                dict(number=row['number'], relevance='direct', field='excerpt', kind='reported')
+                for row in context['news'] if row['direct_candidate']])
+
+        with patch.object(chart_review, 'list_patterns', return_value=[]), \
+             patch.object(chart_review, 'snapshot', return_value={'articles': stories + [target], 'unavailable_sources': []}), \
+             patch.object(chart_review, 'issuer_names', return_value=('NVIDIA',)), \
+             patch.object(chart_review, 'chat_json', side_effect=model) as chat:
+            result = chart_review.review(chart_review.ChartReviewInput(ticker='NVDA', image='fixture', chart_range='1W'), 'Watchlist')
+        self.assertEqual(len(chat.call_args.args[0]['news']), chart_review.NEWS_LIMIT)
+        self.assertEqual([row['url'] for row in result['news']], [target['url']])
 
     def test_requires_session_and_chart(self):
         with TestClient(app, base_url=ORIGIN, client=('127.0.0.1', 1234)) as client:

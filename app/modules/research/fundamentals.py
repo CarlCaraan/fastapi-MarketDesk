@@ -56,7 +56,21 @@ def annual_metrics(payload, cik):
     revenue_rows = {tag: list(_annual_rows(tags, tag, 'USD')) for tag in REVENUE}
     if not (anchor := max((row for rows in revenue_rows.values() for row in rows), default=None)):
         return unavailable
-    end, start, filed, accession, _ = anchor
+    period = anchor[:2]
+    filings = {(row[2], row[3]) for rows in revenue_rows.values() for row in rows if row[:2] == period}
+    choices = [_filing_metrics(tags, cik, revenue_rows, (*period, filed, accession))
+               for filed, accession in sorted(filings, reverse=True)]
+
+    def coverage(result):
+        return sum(value is not None for key in ('revenue', 'eps', 'net_income', 'free_cash_flow')
+                   for value in ((result.get(key) or {}).get('current'), (result.get(key) or {}).get('prior')))
+
+    # Prefer the most complete single filing for this period; recency breaks ties.
+    return max(choices, key=coverage)
+
+
+def _filing_metrics(tags, cik, revenue_rows, filing):
+    end, start, filed, accession = filing
     current_period = (end, start)
     revenues = [rows for rows in revenue_rows.values() if any(row[:2] == current_period and row[3] == accession for row in rows)]
     prior_period = max((row[:2] for rows in revenues for row in rows
@@ -70,7 +84,7 @@ def annual_metrics(payload, cik):
     revenue_options = [(value(rows, current_period), value(rows, prior_period)) for rows in revenues]
     revenue, prior_revenue = next((pair for pair in revenue_options if None not in pair), revenue_options[0])
     if revenue is None:
-        return unavailable
+        return {'status': 'unavailable'}
 
     def pair(tag, unit):
         rows = list(_annual_rows(tags, tag, unit))
