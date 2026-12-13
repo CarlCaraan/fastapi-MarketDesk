@@ -6,7 +6,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from app.modules.auth.dependencies import HEADERS, require_local_session
 from app.modules.portfolio.service import snapshot
 from app.modules.watchlist.service import load_watchlist
-from . import catalysts, chart_review, fundamentals, service
+from . import catalysts, chart_market_data, chart_review, fundamentals, service
 
 
 class PrivateRoute(APIRoute):
@@ -45,6 +45,16 @@ def review_catalysts(response: Response, ticker: str = Query(pattern=r'^[A-Z][A-
     except SQLAlchemyError:
         raise HTTPException(503, 'Research sources unavailable', headers=HEADERS) from None
     return {'ticker': ticker, **catalysts.load_catalysts(ticker)}
+
+
+@router.get('/daily')
+def review_daily(response: Response, ticker: str = Query(pattern=r'^[A-Z][A-Z0-9.-]{0,11}$')):
+    response.headers.update(HEADERS)
+    try:
+        group_for(ticker)
+    except SQLAlchemyError:
+        raise HTTPException(503, 'Research sources unavailable', headers=HEADERS) from None
+    return {'ticker': ticker, 'market_data': chart_market_data.market_data_check(ticker)}
 
 
 def group_for(ticker):

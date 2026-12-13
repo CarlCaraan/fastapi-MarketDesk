@@ -7,6 +7,19 @@ from app.modules.research import router
 
 
 class FundamentalsTests(unittest.TestCase):
+    def test_daily_research_reuses_market_check_for_tracked_tickers_without_chart(self):
+        client = TestClient(app)
+        path = '/api/v1/research/daily?ticker=AMD'
+        self.assertIn(client.get(path).status_code, (401, 403))
+        with patch.dict(app.dependency_overrides, {require_local_session: lambda: None}), \
+             patch.object(router, 'snapshot') as holdings, patch.object(router, 'load_watchlist', return_value=['AMD']), \
+             patch('app.modules.research.chart_market_data.market_data_check', return_value={'status': 'unavailable'}) as daily:
+            holdings.return_value.holdings = []
+            self.assertEqual(client.get('/api/v1/research/daily?ticker=NVDA').status_code, 422)
+            daily.assert_not_called()
+            self.assertEqual(client.get(path).json(), {'ticker': 'AMD', 'market_data': {'status': 'unavailable'}})
+            daily.assert_called_once_with('AMD')
+
     def test_annual_metrics_with_filing_provenance(self):
         from app.modules.research.fundamentals import annual_metrics
         accession = '0000002488-26-000001'
