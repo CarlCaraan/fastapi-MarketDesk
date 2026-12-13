@@ -56,10 +56,10 @@ class FundEvidenceRouteTests(unittest.TestCase):
                  patch.object(router, 'snapshot', return_value=SimpleNamespace(
                      holdings=[SimpleNamespace(symbol=ticker, shares=1)])), \
                  patch.object(router, 'load_watchlist') as watchlist, \
-                 patch('app.modules.research.fund_evidence.date', wraps=date) as clock, \
-                 patch('app.modules.research.fund_evidence.urlopen',
+                 patch('app.modules.research.evidence.fund_evidence.date', wraps=date) as clock, \
+                 patch('app.modules.research.evidence.fund_evidence.urlopen',
                        return_value=BytesIO(_NASDAQ_CSV)) as download, \
-                 patch('app.modules.research.fund_evidence.datetime') as timestamp:
+                 patch('app.modules.research.evidence.fund_evidence.datetime') as timestamp:
                 clock.today.return_value = date(2026, 12, 13)
                 timestamp.now.return_value = datetime(2026, 12, 13, 12, tzinfo=timezone.utc)
                 response = client.get(self.path, params={'ticker': ticker})
@@ -89,10 +89,10 @@ class FundEvidenceRouteTests(unittest.TestCase):
                     download.assert_not_called()
 
     def test_stale_and_future_snapshots_do_not_supply_a_return_pair_or_disclosure_pass(self):
-        from app.modules.research.fund_evidence import load_fund_evidence
+        from app.modules.research.evidence.fund_evidence import load_fund_evidence
 
         for as_of in (date(2026, 8, 31), date(2027, 12, 13)):
-            with self.subTest(as_of=as_of), patch('app.modules.research.fund_evidence.date') as clock:
+            with self.subTest(as_of=as_of), patch('app.modules.research.evidence.fund_evidence.date') as clock:
                 clock.today.return_value = as_of
                 evidence = load_fund_evidence('VTI')
                 self.assertEqual(evidence['status'], 'unavailable')
@@ -102,15 +102,15 @@ class FundEvidenceRouteTests(unittest.TestCase):
                 self.assertEqual(evidence['disclosure']['examined'], 0)
 
     def test_nasdaq_daily_window_rejects_wrong_series_stale_missing_or_duplicate_close(self):
-        from app.modules.research.fund_evidence import load_fund_evidence
+        from app.modules.research.evidence.fund_evidence import load_fund_evidence
 
         for raw in (_NASDAQ_CSV.replace(b'NASDAQXNDX', b'NASDAQ100'),
                     _NASDAQ_CSV.replace(b'2026-12-11,32202.58\n', b''),
                     _NASDAQ_CSV.replace(b'2026-12-09,32859.33\n', b''),
                     _NASDAQ_CSV + b'2026-12-11,32202.58\n'):
-            with self.subTest(raw=raw), patch('app.modules.research.fund_evidence.date', wraps=date) as clock, \
-                 patch('app.modules.research.fund_evidence.urlopen', return_value=BytesIO(raw)), \
-                 patch('app.modules.research.fund_evidence.datetime') as timestamp:
+            with self.subTest(raw=raw), patch('app.modules.research.evidence.fund_evidence.date', wraps=date) as clock, \
+                 patch('app.modules.research.evidence.fund_evidence.urlopen', return_value=BytesIO(raw)), \
+                 patch('app.modules.research.evidence.fund_evidence.datetime') as timestamp:
                 clock.today.return_value = date(2026, 12, 13)
                 timestamp.now.return_value = datetime(2026, 12, 13, 12, tzinfo=timezone.utc)
                 evidence = load_fund_evidence('QQQM')

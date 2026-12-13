@@ -2,7 +2,7 @@
 
 from statistics import fmean
 
-from .candles import MINIMUM_RELATIVE_VOLUME
+from ..market.candles import MINIMUM_RELATIVE_VOLUME
 
 SWING_SESSIONS = 5
 ATR_SESSIONS = 14

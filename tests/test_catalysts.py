@@ -9,7 +9,7 @@ from app.modules.research import router
 
 class CatalystTests(unittest.TestCase):
     def test_registered_etf_keeps_market_context_without_company_filings(self):
-        from app.modules.research import catalysts
+        from app.modules.research.evidence import catalysts
         with patch.object(catalysts, '_filings', return_value={'status': 'available', 'events': []}) as filings, \
              patch.object(catalysts, 'load_context', return_value={'sentiment': None}) as context:
             result = catalysts.load_catalysts('QQQM')
@@ -18,7 +18,7 @@ class CatalystTests(unittest.TestCase):
         self.assertEqual(result, {'status': 'unavailable', 'context': {'sentiment': None}})
 
     def test_evidence_is_exact_recent_filing_metadata(self):
-        from app.modules.research.catalysts import filing_events
+        from app.modules.research.evidence.catalysts import filing_events
         data = {'cik': '0001045810', 'tickers': ['NVDA'], 'filings': {'recent': {
             'form': ['8-K', '8-K', '8-K', '10-Q', '8-K'],
             'filingDate': ['2026-12-09', '2026-11-17', '2026-07-01', '2026-12-09', '2026-12-10'],
@@ -33,11 +33,14 @@ class CatalystTests(unittest.TestCase):
         self.assertIn('does not establish fraud', events[0]['boundary'])
         self.assertIn('does not establish a beat or miss', events[1]['boundary'])
         self.assertTrue(events[0]['url'].endswith('/1045810/000104581026000000/nvda.htm'))
+        self.assertEqual(filing_events({**data, 'cik': 1045810}, 'NVDA', 1045810, date(2026, 12, 12)), events)
+        with self.assertRaises(ValueError):
+            filing_events({**data, 'cik': '0001045811'}, 'NVDA', 1045810, date(2026, 12, 12))
         with self.assertRaises(ValueError):
             filing_events(data, 'AMD', 1045810, date(2026, 12, 12))
 
     def test_risk_scan_sees_beyond_display_cap_and_withholds_clean_on_bad_metadata(self):
-        from app.modules.research.catalysts import filing_risk_screen
+        from app.modules.research.evidence.catalysts import filing_risk_screen
         recent = dict(form=['8-K'] * 13, filingDate=['2026-12-10'] * 12 + ['2026-12-09'],
                       accessionNumber=[f'0001045810-26-{i:06}' for i in range(13)],
                       primaryDocument=['nvda.htm'] * 13, items=['2.02'] * 12 + ['4.02'])

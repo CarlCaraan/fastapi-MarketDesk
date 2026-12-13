@@ -17,7 +17,7 @@ TECH = {'trend': 'Mixed', 'range_signal': 'Inside range', 'volume_confirmed': Fa
 
 class ResearchTests(unittest.TestCase):
     def test_chart_and_numbered_reference_images_reach_ollama(self):
-        from app.modules.research import service
+        from app.modules.research.models import service
         data = BytesIO()
         Image.new('RGB', (80, 40), 'navy').save(data, 'PNG')
         uri = 'data:image/png;base64,' + b64encode(data.getvalue()).decode()
@@ -50,7 +50,7 @@ class ResearchTests(unittest.TestCase):
             self.assertEqual(client.post(PATH, json=BODY, headers={'Origin': 'http://localhost:5173', 'Sec-Fetch-Site': 'same-origin'}).status_code, 401)
 
     def test_generation_uses_news_references_phase_and_valid_daily_without_screenshot(self):
-        from app.modules.research import service
+        from app.modules.research.models import service
         tech = {'trend': 'Uptrend', 'range_signal': 'Breakout', 'volume_confirmed': True,
                 'short_setup': {'signal': 'Experimental bearish setup'}}
         with patch.object(service, 'snapshot', return_value={'articles': [NEWS], 'unavailable_sources': []}), \
@@ -73,7 +73,7 @@ class ResearchTests(unittest.TestCase):
         self.assertEqual(result['sources'][0]['url'], NEWS['url'])
 
     def test_model_cannot_override_unconfirmed_daily_setup(self):
-        from app.modules.research import service
+        from app.modules.research.models import service
         with patch.object(service, 'load_daily', return_value=TECH), \
              patch.object(service, 'snapshot', return_value={'articles': [NEWS]}), \
              patch.object(service, 'pattern_references', return_value=[]), \
@@ -90,7 +90,7 @@ class ResearchTests(unittest.TestCase):
         self.assertNotIn('Fixture', watchlist['explanation'])
 
     def test_unconfirmed_aligned_move_is_watch_only_for_watchlist(self):
-        from app.modules.research import service
+        from app.modules.research.models import service
         for trend, range_signal, model_signal, expected in (
             ('Uptrend', 'Breakout', 'Strong Buy', 'Bullish Watch'),
             ('Downtrend', 'Breakdown', 'Sell', 'Bearish Watch'),
@@ -113,7 +113,7 @@ class ResearchTests(unittest.TestCase):
                     'checks': {'daily_close': True, 'trend': True, 'volume': False, 'news': True}})
 
     def test_news_citation_is_required_to_confirm_direction_or_show_readiness(self):
-        from app.modules.research import service
+        from app.modules.research.models import service
         daily = {**TECH, 'trend': 'Downtrend', 'range_signal': 'Breakdown', 'volume_confirmed': True}
         review = {'indicator': 'Sell', 'explanation': 'Fixture', 'news_direction': 'negative', 'news_index': 4}
         with patch.object(service, 'load_daily', return_value=daily), \

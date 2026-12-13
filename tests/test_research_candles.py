@@ -2,12 +2,12 @@ import unittest
 from datetime import datetime, timedelta, timezone
 from unittest.mock import patch
 
-from app.modules.research import service
+from app.modules.research.models import service
 
 
 class CandleTests(unittest.TestCase):
     def test_short_history_is_observable_but_cannot_issue_a_trade_signal(self):
-        from app.modules.research.candles import parse_daily
+        from app.modules.research.market.candles import parse_daily
         now = datetime(2026, 12, 4, 15, tzinfo=timezone.utc)
         dates = [(now - timedelta(days=i)).timestamp() for i in range(10, -1, -1)]
         closes = list(range(100, 110)) + [999]  # Last candle is still open.
@@ -45,7 +45,7 @@ class CandleTests(unittest.TestCase):
         self.assertIn('within the available prior range', result['explanation'])
 
     def test_completed_close_breaks_prior_range_with_volume(self):
-        from app.modules.research.candles import parse_daily
+        from app.modules.research.market.candles import parse_daily
         now = datetime(2026, 12, 4, 15, tzinfo=timezone.utc)
         dates = [(now - timedelta(days=days)).replace(hour=14, minute=30) for days in reversed(range(90))
                  if (now - timedelta(days=days)).weekday() < 5]

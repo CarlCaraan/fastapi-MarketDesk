@@ -4,8 +4,8 @@ from http.client import HTTPException
 import re
 from time import monotonic
 
-from .fundamentals import _document, resolve_cik
-from .catalyst_data import load_context
+from .fundamentals import _document, parse_cik, resolve_cik
+from ..market.catalyst_data import load_context
 from .fund_evidence import registered_fund_names
 
 SUBMISSIONS = 'https://data.sec.gov/submissions/CIK{cik:010}.json'
@@ -33,7 +33,8 @@ ITEMS = {
 
 
 def _scan_filings(payload, ticker, cik, as_of):
-    if str(payload['cik']) != f'{cik:010}' or ticker not in payload['tickers']:
+    identity = parse_cik(payload['cik'])
+    if identity is None or identity != cik or not isinstance(payload['tickers'], list) or ticker not in payload['tickers']:
         raise ValueError('SEC issuer identity mismatch')
     recent = payload['filings']['recent']
     columns = ('form', 'filingDate', 'accessionNumber', 'primaryDocument', 'items')

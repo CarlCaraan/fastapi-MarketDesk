@@ -4,7 +4,7 @@ from datetime import date, timedelta
 
 class CatalystDataTests(unittest.TestCase):
     def test_sentiment_compares_matching_sessions_without_inventing_missing_readings(self):
-        from app.modules.research.market_sentiment import sentiment_snapshot
+        from app.modules.research.market.market_sentiment import sentiment_snapshot
         days = [date(2026, 12, d) for d in (4, 7, 8, 9, 10, 11)]
         def rows(start, end):
             return list(zip(days, [(p, p, p, p, 100) for p in [start] * 5 + [end]], strict=True))
@@ -25,12 +25,12 @@ class CatalystDataTests(unittest.TestCase):
         self.assertIsNone(missing['vix'])
 
     def test_vix_values_ignore_invalid_observations(self):
-        from app.modules.research.market_sentiment import parse_vix
+        from app.modules.research.market.market_sentiment import parse_vix
         raw = 'DATE,OPEN,HIGH,LOW,CLOSE\n12/10/2026,19,21,18,20.5\n12/11/2026,19,21,18,.\n12/12/2026,19,21,18,NaN\n12/13/2026,19,21,18,0\n'
         self.assertEqual(parse_vix(raw), {date(2026, 12, 10): 20.5})
 
     def test_market_comparison_rejects_misaligned_sessions(self):
-        from app.modules.research.catalyst_data import market_snapshot
+        from app.modules.research.market.catalyst_data import market_snapshot
         def rows(prices):
             return [(date(2026, 12, 1) + timedelta(days=i), (p, p, p, p, 100)) for i, p in enumerate(prices)]
         stock = rows([100, 102, 104, 106, 108, 110, 105])
@@ -41,6 +41,6 @@ class CatalystDataTests(unittest.TestCase):
         self.assertIsNone(result['sector'])
 
     def test_rate_reading_reports_last_actual_change_not_latest_observation(self):
-        from app.modules.research.catalyst_data import rate_snapshot
+        from app.modules.research.market.catalyst_data import rate_snapshot
         rows = 'observation_date,DFEDTARU\n2026-12-09,4.00\n2026-12-10,3.75\n2026-12-11,3.75\n2026-12-12,.\n'
         self.assertEqual(rate_snapshot(rows, date(2026, 12, 12)), {'rate': 3.75, 'as_of': '2026-12-11', 'change_date': '2026-12-10', 'change_bp': -25})

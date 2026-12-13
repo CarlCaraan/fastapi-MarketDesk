@@ -21,7 +21,7 @@ from statistics import median
 from urllib.parse import urlencode
 from zoneinfo import ZoneInfo
 
-from ..research.daily_calendar import EARLY_CLOSES, FIRST_DATE, HOLIDAYS, LAST_DATE
+from ..research.market.daily_calendar import EARLY_CLOSES, FIRST_DATE, HOLIDAYS, LAST_DATE
 
 NY = ZoneInfo('America/New_York')
 SOURCE = 'Yahoo Finance'

@@ -17,12 +17,12 @@ HEADERS = {'Origin': ORIGIN, 'Sec-Fetch-Site': 'same-origin'}
 
 class ChartReviewTests(unittest.TestCase):
     def setUp(self):
-        prices = patch('app.modules.research.chart_review.market_data_check', return_value={'status': 'unavailable'})
+        prices = patch('app.modules.research.chart.chart_review.market_data_check', return_value={'status': 'unavailable'})
         self.prices = prices.start()
         self.addCleanup(prices.stop)
 
     def test_etf_news_uses_fund_identity_not_the_sponsor(self):
-        from app.modules.research import chart_review
+        from app.modules.research.chart import chart_review
 
         def article(title, slug):
             return {'title': title, 'source': 'Publisher', 'url': f'https://example.com/{slug}',
@@ -43,7 +43,8 @@ class ChartReviewTests(unittest.TestCase):
         self.assertEqual(chat.call_args.args[0]['asset_type'], 'ETF')
 
     def test_truncated_nimble_response_preserves_chart_and_news(self):
-        from app.modules.research import chart_review, decision_summary
+        from app.modules.research.chart import chart_review
+        from app.modules.research.models import decision_summary
 
         article = {'title': 'TEST raises guidance', 'source': 'Publisher', 'url': 'https://example.com/story',
                    'published_at': datetime.now(timezone.utc)}
@@ -70,7 +71,8 @@ class ChartReviewTests(unittest.TestCase):
 
     def test_issuer_name_and_publisher_excerpt_flow_through_feed(self):
         from app.modules.news import service as news_service
-        from app.modules.research import chart_review, issuer
+        from app.modules.research.chart import chart_review
+        from app.modules.research.evidence import issuer
         title = 'Nvidia raises its full-year revenue forecast'
         quote = 'The company raised its full-year forecast on Friday.'
         now = datetime.now(timezone.utc)
@@ -99,7 +101,7 @@ class ChartReviewTests(unittest.TestCase):
         self.assertEqual((row['title'], row['evidence'], row['relevance']), (title, quote, 'direct'))
 
     def test_uses_only_source_text_and_keeps_industry_separate(self):
-        from app.modules.research import chart_review
+        from app.modules.research.chart import chart_review
         titles = [
             'ANT - Compute commitments may support AI demand',
             'Anthropic, OpenAI to speed up migration to post-quantum cryptography',
@@ -138,7 +140,7 @@ class ChartReviewTests(unittest.TestCase):
         self.assertNotIn('cons', result)
 
     def test_mismatched_or_unreadable_ticker_stops_before_research(self):
-        from app.modules.research import chart_review
+        from app.modules.research.chart import chart_review
         data = BytesIO()
         Image.new('RGB', (80, 45), 'white').save(data, 'PNG')
         image = 'data:image/png;base64,' + b64encode(data.getvalue()).decode()
@@ -166,7 +168,7 @@ class ChartReviewTests(unittest.TestCase):
         self.assertEqual(chat.call_args.args[0], {})  # No selected ticker in the recognition prompt.
 
     def test_direct_issuer_evidence_is_shortlisted_before_unrelated_material_headlines(self):
-        from app.modules.research import chart_review
+        from app.modules.research.chart import chart_review
         now = datetime.now(timezone.utc)
         stories = [dict(title=f'Other issuer {i} reports earnings', source='Wire', url=f'https://example.com/{i}',
                         published_at=now) for i in range(chart_review.NEWS_LIMIT)]
@@ -195,7 +197,7 @@ class ChartReviewTests(unittest.TestCase):
                 self.assertEqual(client.post(PATH, json={'ticker': 'TEST'}, headers=HEADERS).status_code, 422)
 
     def test_result_uses_inventory_metadata_and_valid_news_citations(self):
-        from app.modules.research import chart_review
+        from app.modules.research.chart import chart_review
         data = BytesIO()
         Image.new('RGB', (80, 45), 'red').save(data, 'PNG')
         uri = 'data:image/png;base64,' + b64encode(data.getvalue()).decode()
@@ -231,14 +233,14 @@ class ChartReviewTests(unittest.TestCase):
 
     def test_model_schema_rejects_freeform_news_claims(self):
         from pydantic import ValidationError
-        from app.modules.research.chart_review import ChartSummary
+        from app.modules.research.chart.chart_review import ChartSummary
         with self.assertRaises(ValidationError):
             ChartSummary(pattern_number=None, similarity='none', visual_basis='', news_picks=[
                 {'number': 1, 'relevance': 'direct', 'field': 'title', 'kind': 'reported', 'text': 'Unverified claim.'},
             ])
 
     def test_chart_review_requires_an_exact_chart_range_and_forwards_it(self):
-        from app.modules.research import chart_review
+        from app.modules.research.chart import chart_review
         data = BytesIO()
         Image.new('RGB', (16, 10), 'red').save(data, 'PNG')
         uri = 'data:image/png;base64,' + b64encode(data.getvalue()).decode()
@@ -262,7 +264,7 @@ class ChartReviewTests(unittest.TestCase):
         self.assertEqual(result['chart_range'], '1TD')
 
     def test_patterns_after_first_sheet_are_compared(self):
-        from app.modules.research import chart_review
+        from app.modules.research.chart import chart_review
         data = BytesIO()
         Image.new('RGB', (16, 10), 'red').save(data, 'PNG')
         uri = 'data:image/png;base64,' + b64encode(data.getvalue()).decode()

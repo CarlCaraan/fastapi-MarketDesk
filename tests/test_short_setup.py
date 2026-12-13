@@ -5,7 +5,7 @@ from unittest.mock import patch
 
 class ShortSetupTests(unittest.TestCase):
     def test_short_break_before_wider_break_uses_prior_atr_and_aligned_benchmark(self):
-        from app.modules.research.short_setup import evaluate_short_setup
+        from app.modules.research.chart.short_setup import evaluate_short_setup
         first = date(2026, 9, 1)
         dates = [first + timedelta(days=i) for i in range(51)]
         close = [100] * 51
@@ -28,7 +28,7 @@ class ShortSetupTests(unittest.TestCase):
                 self.assertEqual(missing['signal'], 'Benchmark unavailable')
 
     def test_near_range_close_does_not_clear_atr_buffer(self):
-        from app.modules.research.short_setup import evaluate_short_setup
+        from app.modules.research.chart.short_setup import evaluate_short_setup
         dates = [date(2026, 9, 1) + timedelta(days=i) for i in range(21)]
         rows = [(day, (100, 102, 98, 100, 100)) for day in dates]
         rows[-1] = dates[-1], (100, 104, 99, 102.5, 200)
@@ -37,8 +37,8 @@ class ShortSetupTests(unittest.TestCase):
         self.assertEqual(facts['signal'], 'No short-range setup')
 
     def test_optional_benchmark_failure_preserves_main_analysis(self):
-        from app.modules.research import market_data
-        from app.modules.research.candles import summarize_daily
+        from app.modules.research.market import market_data
+        from app.modules.research.market.candles import summarize_daily
         first = date(2026, 9, 1)
         rows = [(first + timedelta(days=i), (100, 102, 98, 100, 100)) for i in range(50)]
         with patch.object(market_data, 'load_rows', return_value=rows), \

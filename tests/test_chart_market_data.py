@@ -12,7 +12,9 @@ def candles(close, volume, count=21):
 
 class MarketDataCheckTests(unittest.TestCase):
     def test_failed_short_retry_preserves_specific_incomplete_observation(self):
-        from app.modules.research import candles as source, chart_market_data, decision_summary
+        from app.modules.research.market import candles as source
+        from app.modules.research.chart import chart_market_data
+        from app.modules.research.models import decision_summary
         history = candles(102, 1000)
         missing = source.IncompleteDailyCandle(date(2026, 12, 7), (history[-1][0], 102), history)
         with patch.object(chart_market_data, 'load_rows', side_effect=[missing, ValueError('feed unavailable')]):
@@ -24,9 +26,9 @@ class MarketDataCheckTests(unittest.TestCase):
         self.assertEqual(decision_summary.summarize_decision(result, None, [], timeout=20)['reason'], 'daily_incomplete')
 
     def test_indicator_checks_are_measured_from_daily_candles(self):
-        from app.modules.research.chart_market_data import market_data_check
+        from app.modules.research.chart.chart_market_data import market_data_check
         rows = [(date(2026, 12, 4) - timedelta(days=200 - i), (100, 110, 90, 100, 1000)) for i in range(201)]
-        with patch('app.modules.research.chart_market_data.load_rows', return_value=rows):
+        with patch('app.modules.research.chart.chart_market_data.load_rows', return_value=rows):
             result = market_data_check('TEST')
         checks = result['technical_checks']
         self.assertEqual(len(checks), 9)
@@ -36,9 +38,11 @@ class MarketDataCheckTests(unittest.TestCase):
         self.assertEqual(result['prior_sessions'], 20)
 
     def test_complete_prior_window_can_score_as_history_but_not_daily_bias(self):
-        from app.modules.research import candles as source, chart_market_data, decision_summary
+        from app.modules.research.market import candles as source
+        from app.modules.research.chart import chart_market_data
+        from app.modules.research.models import decision_summary
         days = [date(2026, 12, 7) - timedelta(days=i) for i in reversed(range(40))]
-        from app.modules.research.daily_calendar import HOLIDAYS
+        from app.modules.research.market.daily_calendar import HOLIDAYS
         days = [day for day in days if day.weekday() < 5 and day.isoformat() not in HOLIDAYS][-22:]
         times = [datetime(day.year, day.month, day.day, 15, tzinfo=timezone.utc).timestamp() for day in days]
         series = [100] * 21
@@ -61,8 +65,9 @@ class MarketDataCheckTests(unittest.TestCase):
     def test_missing_latest_close_exposes_only_historical_context(self):
         import json
         from io import BytesIO
-        from app.modules.research import candles as source
-        from app.modules.research import chart_market_data, decision_summary
+        from app.modules.research.market import candles as source
+        from app.modules.research.chart import chart_market_data
+        from app.modules.research.models import decision_summary
 
         now = datetime(2026, 12, 8, 1, tzinfo=timezone.utc)
         times = [datetime(2026, 12, d, 15, tzinfo=timezone.utc).timestamp() for d in (4, 7)]
@@ -93,7 +98,7 @@ class MarketDataCheckTests(unittest.TestCase):
         self.assertEqual((recovered['status'], recovered['session_date'], recovered['close']), ('limited', '2026-12-07', 117))
 
     def test_missing_friday_is_rejected_even_after_metadata_moves_to_monday(self):
-        from app.modules.research.candles import completed_rows
+        from app.modules.research.market.candles import completed_rows
         now = datetime(2026, 12, 7, 15, tzinfo=timezone.utc)
         thursday = datetime(2026, 12, 3, 15, tzinfo=timezone.utc)
         data = {'meta': {'symbol': 'TEST', 'currency': 'USD', 'exchangeTimezoneName': 'America/New_York',
@@ -104,7 +109,7 @@ class MarketDataCheckTests(unittest.TestCase):
             completed_rows({'chart': {'result': [data]}}, 'TEST', now, require_settled_session=True)
 
     def test_baseline_skips_holiday_but_not_missing_trading_day(self):
-        from app.modules.research.candles import completed_rows
+        from app.modules.research.market.candles import completed_rows
         now = datetime(2026, 12, 1, 15, tzinfo=timezone.utc)
         days = [datetime(2026, 11, day, 15, tzinfo=timezone.utc) for day in (25, 27, 30)]
         data = {'meta': {'symbol': 'TEST', 'currency': 'USD', 'exchangeTimezoneName': 'America/New_York',
@@ -121,7 +126,7 @@ class MarketDataCheckTests(unittest.TestCase):
                         completed_rows(payload, 'TEST', now, require_settled_session=True)
 
     def test_feed_missing_latest_published_session_cannot_use_older_close(self):
-        from app.modules.research.candles import completed_rows
+        from app.modules.research.market.candles import completed_rows
         now = datetime(2026, 12, 7, 14, tzinfo=timezone.utc)
         thursday = datetime(2026, 12, 3, 15, tzinfo=timezone.utc)
         friday_close = datetime(2026, 12, 4, 21, tzinfo=timezone.utc)
@@ -135,10 +140,10 @@ class MarketDataCheckTests(unittest.TestCase):
         self.assertEqual(completed_rows(payload, 'TEST', now)[-1][0], thursday.date())
 
     def test_range_and_volume_use_only_prior_candles(self):
-        from app.modules.research.chart_market_data import market_data_check
+        from app.modules.research.chart.chart_market_data import market_data_check
         for close, volume, relation, meets in ((110, 1000, 'inside', False), (115, 1200, 'above', False),
                                                 (85, 1500, 'below', True)):
-            with self.subTest(close=close), patch('app.modules.research.chart_market_data.load_rows', return_value=candles(close, volume)):
+            with self.subTest(close=close), patch('app.modules.research.chart.chart_market_data.load_rows', return_value=candles(close, volume)):
                 result = market_data_check('TEST')
                 self.assertEqual(result['status'], 'available')
                 self.assertIn('score', result['fear_greed'])
@@ -146,8 +151,8 @@ class MarketDataCheckTests(unittest.TestCase):
                 self.assertEqual((result['relation'], result['relative_volume'], result['volume_meets_threshold']), (relation, volume / 1000, meets))
 
     def test_short_history_never_passes_confirmation(self):
-        from app.modules.research.chart_market_data import market_data_check
-        with patch('app.modules.research.chart_market_data.load_rows', return_value=candles(115, 2000, 9)):
+        from app.modules.research.chart.chart_market_data import market_data_check
+        with patch('app.modules.research.chart.chart_market_data.load_rows', return_value=candles(115, 2000, 9)):
             result = market_data_check('TEST')
         self.assertEqual((result['status'], result['prior_sessions']), ('limited', 8))
         self.assertIsNone(result['relation'])
@@ -156,6 +161,6 @@ class MarketDataCheckTests(unittest.TestCase):
         self.assertIsNone(result['technical_checks']['sma200'])
 
     def test_unavailable_or_stale_has_no_metrics(self):
-        from app.modules.research.chart_market_data import market_data_check
-        with patch('app.modules.research.chart_market_data.load_rows', side_effect=ValueError('Latest completed daily candle is stale.')):
+        from app.modules.research.chart.chart_market_data import market_data_check
+        with patch('app.modules.research.chart.chart_market_data.load_rows', side_effect=ValueError('Latest completed daily candle is stale.')):
             self.assertEqual(market_data_check('TEST'), {'status': 'unavailable'})

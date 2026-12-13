@@ -6,7 +6,10 @@ from sqlalchemy.exc import SQLAlchemyError
 from app.modules.auth.dependencies import HEADERS, require_local_session
 from app.modules.portfolio.service import snapshot
 from app.modules.watchlist.service import load_watchlist
-from . import catalysts, chart_market_data, chart_review, fund_evidence, fundamentals, service
+from .evidence import catalysts
+from .chart import chart_market_data, chart_review
+from .evidence import fund_evidence, fundamentals
+from .models import service
 
 
 class PrivateRoute(APIRoute):

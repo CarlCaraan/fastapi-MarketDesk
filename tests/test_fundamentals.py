@@ -7,13 +7,33 @@ from app.modules.research import router
 
 
 class FundamentalsTests(unittest.TestCase):
+    def test_sec_directory_matches_exact_symbols_and_rejects_ambiguous_or_invalid_ids(self):
+        from app.modules.research.evidence import fundamentals as sec
+        entries = [('SNDK', 2023554), ('EXA.A', '0000012345'), ('EXA-A', 8), ('EXA.A', 12345),
+                   ('DUP', 12), ('DUP', 13), ('BAD', True), ('ZERO', '0000000000'), ('FLOAT', 1.0)]
+        directory = {str(i): {'ticker': ticker, 'cik_str': cik} for i, (ticker, cik) in enumerate(entries)}
+        with patch.object(sec, '_document', side_effect=lambda url, _: directory if url == 'https://www.sec.gov/files/company_tickers.json' else ''):
+            for ticker, wanted in [('SNDK', 2023554), ('EXA.A', 12345), ('EXA-A', 8), ('EXA', None),
+                                   ('DUP', None), ('BAD', None), ('ZERO', None), ('FLOAT', None)]:
+                with self.subTest(ticker=ticker):
+                    self.assertEqual(sec.resolve_cik(ticker), wanted)
+
+    def test_legacy_directory_is_only_a_fallback_for_an_unavailable_json_request(self):
+        from app.modules.research.evidence import fundamentals as sec
+        with patch.object(sec, '_document', side_effect=[OSError('SEC unavailable'), 'amd\t2488\n']) as document:
+            self.assertEqual(sec.resolve_cik('AMD'), 2488)
+            self.assertEqual(document.call_args.args[0], 'https://www.sec.gov/include/ticker.txt')
+        with patch.object(sec, '_document', return_value={'0': {'ticker': 'NVDA', 'cik_str': 1045810}}) as document:
+            self.assertIsNone(sec.resolve_cik('AMD'))
+            document.assert_called_once()
+
     def test_daily_research_reuses_market_check_for_tracked_tickers_without_chart(self):
         client = TestClient(app)
         path = '/api/v1/research/daily?ticker=AMD'
         self.assertIn(client.get(path).status_code, (401, 403))
         with patch.dict(app.dependency_overrides, {require_local_session: lambda: None}), \
              patch.object(router, 'snapshot') as holdings, patch.object(router, 'load_watchlist', return_value=['AMD']), \
-             patch('app.modules.research.chart_market_data.market_data_check', return_value={'status': 'unavailable'}) as daily:
+             patch('app.modules.research.chart.chart_market_data.market_data_check', return_value={'status': 'unavailable'}) as daily:
             holdings.return_value.holdings = []
             self.assertEqual(client.get('/api/v1/research/daily?ticker=NVDA').status_code, 422)
             daily.assert_not_called()
@@ -21,7 +41,7 @@ class FundamentalsTests(unittest.TestCase):
             daily.assert_called_once_with('AMD')
 
     def test_annual_metrics_with_filing_provenance(self):
-        from app.modules.research.fundamentals import annual_metrics
+        from app.modules.research.evidence.fundamentals import annual_metrics
         accession = '0000002488-26-000001'
         def rows(new, old):
             base = dict(end='2025-12-27', start='2024-12-29', form='10-K', accn=accession, filed='2026-02-01', val=new)
@@ -37,6 +57,10 @@ class FundamentalsTests(unittest.TestCase):
         )}
         result = annual_metrics({'cik': 2488, 'facts': {'us-gaap': tags}}, 2488)
         self.assertEqual(result['status'], 'available')
+        self.assertEqual(annual_metrics({'cik': '0000002488', 'facts': {'us-gaap': tags}}, 2488), result)
+        for rejected in ('0000002489', ' 2488', '+2488', '00000002488', 2488.0):
+            with self.subTest(cik=rejected):
+                self.assertEqual(annual_metrics({'cik': rejected, 'facts': {'us-gaap': tags}}, 2488)['status'], 'unavailable')
         self.assertEqual(result['period_end'], '2025-12-27')
         self.assertEqual(result['revenue']['current'], 120)
         self.assertAlmostEqual(result['revenue']['yoy_pct'], 20)

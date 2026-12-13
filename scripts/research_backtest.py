@@ -10,9 +10,9 @@ from pathlib import Path
 from statistics import fmean
 from time import monotonic
 
-from app.modules.research.candles import REQUIRED_SESSIONS, load_rows, summarize_daily
-from app.modules.research.market_data import MARKET_BENCHMARK, sector_benchmark
-from app.modules.research.short_setup import evaluate_short_setup
+from app.modules.research.market.candles import REQUIRED_SESSIONS, load_rows, summarize_daily
+from app.modules.research.market.market_data import MARKET_BENCHMARK, sector_benchmark
+from app.modules.research.chart.short_setup import evaluate_short_setup
 
 HORIZON = 5
 

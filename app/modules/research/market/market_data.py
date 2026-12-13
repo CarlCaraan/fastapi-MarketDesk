@@ -7,7 +7,7 @@ from urllib.parse import quote
 from urllib.request import Request, urlopen
 
 from .candles import REQUIRED_SESSIONS, load_rows, summarize_daily
-from .short_setup import evaluate_short_setup
+from ..chart.short_setup import evaluate_short_setup
 
 SECTOR_ETF = {
     'technology': 'XLK', 'health care': 'XLV', 'healthcare': 'XLV', 'financials': 'XLF', 'finance': 'XLF',

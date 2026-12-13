@@ -13,21 +13,21 @@ DAILY = {'status': 'available', 'session_date': '2026-12-04', 'prior_sessions': 
 
 class DecisionTests(unittest.TestCase):
     def test_news_tone_keeps_context_separate_and_preserves_conflicting_reports(self):
-        from app.modules.research.decision_summary import summarize_decision
+        from app.modules.research.models.decision_summary import summarize_decision
         direct = {'relevance': 'direct', 'kind': 'reported', 'evidence_field': 'excerpt', 'evidence': 'Issuer report'}
         context = {**direct, 'relevance': 'industry', 'tone': 'negative', 'evidence': 'Sector report'}
         for rows, expected in [([context], {'scope': 'context', 'label': 'negative'}),
                                ([context, {**direct, 'tone': 'positive'}], {'scope': 'direct', 'label': 'positive'}),
                                ([{**direct, 'tone': 'positive'}, {**direct, 'tone': 'negative'}], {'scope': 'direct', 'label': 'mixed'}),
                                ([{**direct, 'tone': 'unclear'}], None)]:
-            with self.subTest(expected=expected), patch('app.modules.research.decision_summary.ask_nimble', return_value=None) as ask:
+            with self.subTest(expected=expected), patch('app.modules.research.models.decision_summary.ask_nimble', return_value=None) as ask:
                 result = summarize_decision(DAILY, None, rows, timeout=20)
             self.assertEqual(result['news_tone'], expected)
             self.assertEqual(ask.call_args.args[0].get('direct_news_tone'), expected['label'] if expected and expected['scope'] == 'direct' else None)
 
     def test_checklist_is_same_in_response_and_model_input(self):
-        from app.modules.research.decision_summary import summarize_decision
-        with patch('app.modules.research.decision_summary.ask_nimble', return_value=None) as ask:
+        from app.modules.research.models.decision_summary import summarize_decision
+        with patch('app.modules.research.models.decision_summary.ask_nimble', return_value=None) as ask:
             result = summarize_decision({**DAILY, 'five_session_return_pct': 2},
                 {'category': 'bullish', 'similarity': 'partial'}, [
                     {'relevance': 'industry', 'kind': 'reported', 'evidence_field': 'excerpt', 'evidence': 'Sector report'},
@@ -38,7 +38,7 @@ class DecisionTests(unittest.TestCase):
         self.assertEqual(ask.call_args.args[0]['direct_reported_excerpts'], [])
 
     def test_mixed_distinguishes_evidence_conflicts_from_model_choice(self):
-        from app.modules.research.decision_summary import summarize_decision
+        from app.modules.research.models.decision_summary import summarize_decision
         examples = [
             ('inside', 20.03, {'category': 'bearish', 'similarity': 'close'}, 'mixed', 'opposing_visual'),
             ('below', 20.03, None, 'mixed', 'opposing_range'),
@@ -48,7 +48,7 @@ class DecisionTests(unittest.TestCase):
             ('above', .2, None, 'mixed', 'range_without_volume'),
         ]
         for relation, momentum, pattern, model_choice, reason in examples:
-            with self.subTest(reason=reason), patch('app.modules.research.decision_summary.ask_nimble') as ask:
+            with self.subTest(reason=reason), patch('app.modules.research.models.decision_summary.ask_nimble') as ask:
                 scores = dict.fromkeys(('bullish', 'bearish', 'mixed'), .05)
                 scores[model_choice] = .90
                 ask.return_value = {'type': 'choice', 'choice': model_choice, 'probabilities': scores}
@@ -60,11 +60,11 @@ class DecisionTests(unittest.TestCase):
                                                           'model_choice': model_choice, 'confirmed_range': False})
 
     def test_inside_range_can_have_a_directional_lean_without_confirming_a_break(self):
-        from app.modules.research.decision_summary import summarize_decision
+        from app.modules.research.models.decision_summary import summarize_decision
         for label, momentum, context in [('bullish', 3.2, 'bullish'), ('bearish', -3.2, 'bearish')]:
             scores = dict.fromkeys(('bullish', 'bearish', 'mixed'), .05)
             scores[label] = .9
-            with self.subTest(label=label), patch('app.modules.research.decision_summary.ask_nimble', return_value={
+            with self.subTest(label=label), patch('app.modules.research.models.decision_summary.ask_nimble', return_value={
                 'type': 'choice', 'choice': label, 'probabilities': scores,
             }):
                 result = summarize_decision({**DAILY, 'relation': 'inside', 'volume_meets_threshold': False,
@@ -73,17 +73,17 @@ class DecisionTests(unittest.TestCase):
             self.assertEqual(decision_fields(result), (label, 'momentum_lean', 90))
 
     def test_momentum_cannot_override_an_opposing_range_break_or_visual_match(self):
-        from app.modules.research.decision_summary import summarize_decision
+        from app.modules.research.models.decision_summary import summarize_decision
         answer = {'type': 'choice', 'choice': 'bullish', 'probabilities': {'bullish': .9, 'bearish': .05, 'mixed': .05}}
         for relation, pattern in [('below', None), ('inside', {'category': 'bearish', 'similarity': 'close'})]:
-            with self.subTest(relation=relation), patch('app.modules.research.decision_summary.ask_nimble', return_value=answer):
+            with self.subTest(relation=relation), patch('app.modules.research.models.decision_summary.ask_nimble', return_value=answer):
                 result = summarize_decision({**DAILY, 'relation': relation, 'volume_meets_threshold': False,
                                              'five_session_return_pct': 3.2}, pattern, [], timeout=30)
             self.assertEqual((result['label'], result['reason'], result['score']), ('mixed', 'direction_unconfirmed', None))
 
     def test_limited_history_never_calls_model_or_shows_score(self):
-        from app.modules.research.decision_summary import summarize_decision
-        with patch('app.modules.research.decision_summary.ask_nimble') as ask:
+        from app.modules.research.models.decision_summary import summarize_decision
+        with patch('app.modules.research.models.decision_summary.ask_nimble') as ask:
             result = summarize_decision({**DAILY, 'status': 'limited', 'prior_sessions': 10},
                                         {'category': 'bullish'}, [], timeout=30)
         ask.assert_not_called()
@@ -92,9 +92,9 @@ class DecisionTests(unittest.TestCase):
         self.assertEqual(result['evidence_checklist']['volume'], 'unavailable')
 
     def test_model_choice_uses_validated_distribution_and_only_grounded_inputs(self):
-        from app.modules.research.decision_summary import summarize_decision
+        from app.modules.research.models.decision_summary import summarize_decision
         for label, relation in [('bullish', 'above'), ('bearish', 'below')]:
-            with self.subTest(label=label), patch('app.modules.research.decision_summary.ask_nimble') as ask:
+            with self.subTest(label=label), patch('app.modules.research.models.decision_summary.ask_nimble') as ask:
                 probabilities = dict.fromkeys(('bullish', 'bearish', 'mixed'), .04)
                 probabilities[label] = .92
                 ask.return_value = {'type': 'choice', 'choice': label, 'probabilities': probabilities}
@@ -111,17 +111,17 @@ class DecisionTests(unittest.TestCase):
                     self.assertNotIn(text, state)
 
     def test_weak_volume_or_opposite_close_cannot_be_confirmed_by_model(self):
-        from app.modules.research.decision_summary import summarize_decision
+        from app.modules.research.models.decision_summary import summarize_decision
         for changes in ({'volume_meets_threshold': False}, {'relation': 'below'}):
-            with patch('app.modules.research.decision_summary.ask_nimble', return_value={
+            with patch('app.modules.research.models.decision_summary.ask_nimble', return_value={
                 'type':'choice', 'choice':'bullish', 'probabilities':{'bullish':.92,'bearish':.04,'mixed':.04},
             }):
                 result = summarize_decision({**DAILY, **changes}, None, [], timeout=30)
             self.assertEqual((result['label'], result['reason'], result['score']), ('mixed', 'direction_unconfirmed', None))
 
     def test_invalid_model_score_or_unavailable_returns_no_decision(self):
-        from app.modules.research.decision_summary import summarize_decision
+        from app.modules.research.models.decision_summary import summarize_decision
         for reply in (None, {'type':'choice','choice':'bullish','probabilities':{'bullish':float('nan'),'bearish':0,'mixed':0}}):
-            with patch('app.modules.research.decision_summary.ask_nimble', return_value=reply):
+            with patch('app.modules.research.models.decision_summary.ask_nimble', return_value=reply):
                 result = summarize_decision(DAILY, None, [], timeout=30)
             self.assertEqual(decision_fields(result), ('unavailable', 'model_unavailable', None))

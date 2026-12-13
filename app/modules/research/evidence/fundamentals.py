@@ -10,9 +10,12 @@ from math import isfinite
 from time import monotonic
 from urllib.request import Request, build_opener
 
-from .service import NoRedirect
+from dotenv import dotenv_values
+from app.core.database import ENV_FILE
+from ..models.service import NoRedirect
 
-TICKERS = 'https://www.sec.gov/include/ticker.txt'
+TICKERS = 'https://www.sec.gov/files/company_tickers.json'
+LEGACY_TICKERS = 'https://www.sec.gov/include/ticker.txt'
 FACTS = 'https://data.sec.gov/api/xbrl/companyfacts/CIK{cik:010}.json'
 REVENUE = ('RevenueFromContractWithCustomerExcludingAssessedTax', 'Revenues', 'SalesRevenueNet')
 EPS = 'EarningsPerShareDiluted'
@@ -23,14 +26,22 @@ PRODUCTIVE_ASSETS = 'PaymentsToAcquireProductiveAssets'
 
 @lru_cache(maxsize=48)
 def _document(url, _window):
-    agent = os.getenv('MARKETDESK_SEC_USER_AGENT') or 'MarketDesk local financial research'
-    request = Request(url, headers={'User-Agent': agent, 'Accept': 'text/plain' if url == TICKERS else 'application/json'})
+    agent = (os.getenv('MARKETDESK_SEC_USER_AGENT') or dotenv_values(ENV_FILE, interpolate=False).get('MARKETDESK_SEC_USER_AGENT')
+             or 'MarketDesk local financial research')
+    request = Request(url, headers={'User-Agent': agent, 'Accept': 'text/plain' if url == LEGACY_TICKERS else 'application/json'})
     with build_opener(NoRedirect()).open(request, timeout=4) as response:
         limit = 20 * 1024**2
         raw = response.read(limit + 1)
         if len(raw) > limit:
             raise ValueError('SEC response exceeds size limit')
-        return raw.decode('utf-8') if url == TICKERS else json.loads(raw)
+        return raw.decode('utf-8') if url == LEGACY_TICKERS else json.loads(raw)
+
+
+def parse_cik(value):
+    """SEC APIs use both integer and zero-padded ASCII string CIKs."""
+    if isinstance(value, str) and re.fullmatch(r'[0-9]{1,10}', value):
+        value = int(value)
+    return value if type(value) is int and 0 < value < 10**10 else None
 
 
 def _annual_rows(tags, tag, unit):
@@ -50,7 +61,7 @@ def _annual_rows(tags, tag, unit):
 
 def annual_metrics(payload, cik):
     unavailable = {'status': 'unavailable'}
-    if payload.get('cik') != cik:
+    if not isinstance(payload, dict) or (identity := parse_cik(payload.get('cik'))) is None or identity != cik:
         return unavailable
     tags = payload.get('facts', {}).get('us-gaap', {})
     revenue_rows = {tag: list(_annual_rows(tags, tag, 'USD')) for tag in REVENUE}
@@ -116,9 +127,23 @@ def _filing_metrics(tags, cik, revenue_rows, filing):
 
 
 def resolve_cik(ticker):
-    listings = _document(TICKERS, int(monotonic() // 3600))
-    matches = {int(cik) for line in listings.splitlines() for symbol, _, cik in [line.partition('\t')]
-               if symbol.upper() == ticker and re.fullmatch(r'[0-9]{1,10}', cik) and int(cik) > 0}
+    window = int(monotonic() // 3600)
+    try:
+        listings = _document(TICKERS, window)
+    except (OSError, HTTPException, ValueError):
+        # The older official list is incomplete. Use it only on primary-source failure,
+        # never to override a missing or ambiguous match in a successful JSON response.
+        legacy = _document(LEGACY_TICKERS, window)
+        matches = {parse_cik(cik) for line in legacy.splitlines() for symbol, _, cik in [line.partition('\t')]
+                   if symbol.upper() == ticker}
+        return matches.pop() if len(matches) == 1 else None
+    if not isinstance(listings, dict):
+        return None
+    # Match the exact symbol only; never guess between share classes or issuers.
+    matches = {parse_cik(row.get('cik_str')) for row in listings.values()
+               if isinstance(row, dict) and row.get('ticker') == ticker}
+    if None in matches:
+        return None
     return matches.pop() if len(matches) == 1 else None
 
 

@@ -2,7 +2,7 @@
 
 from statistics import fmean
 
-from .candles import IncompleteDailyCandle, MINIMUM_RELATIVE_VOLUME, SOURCE, load_rows
+from ..market.candles import IncompleteDailyCandle, MINIMUM_RELATIVE_VOLUME, SOURCE, load_rows
 from .ticker_sentiment import ticker_sentiment
 from .technical_checks import daily_technical_checks
 

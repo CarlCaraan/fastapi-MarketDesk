@@ -13,8 +13,8 @@ from sqlalchemy import text
 from app.core.database import get_engine
 from app.modules.news.service import snapshot
 from app.modules.technical_analysis.images import FORMATS, MAX_IMAGE_CHARS, MAX_IMAGE_PIXELS, validate_image
-from .candles import MINIMUM_RELATIVE_VOLUME, REQUIRED_SESSIONS
-from .market_data import load_daily
+from ..market.candles import MINIMUM_RELATIVE_VOLUME, REQUIRED_SESSIONS
+from ..market.market_data import load_daily
 
 MODEL = 'qwen3.5:9b-q4_K_M'
 OLLAMA_URL = 'http://127.0.0.1:11434/api/chat'
