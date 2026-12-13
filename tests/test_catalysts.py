@@ -27,6 +27,19 @@ class CatalystTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             filing_events(data, 'AMD', 1045810, date(2026, 12, 12))
 
+    def test_risk_scan_sees_beyond_display_cap_and_withholds_clean_on_bad_metadata(self):
+        from app.modules.research.catalysts import filing_risk_screen
+        recent = dict(form=['8-K'] * 13, filingDate=['2026-12-10'] * 12 + ['2026-12-09'],
+                      accessionNumber=[f'0001045810-26-{i:06}' for i in range(13)],
+                      primaryDocument=['nvda.htm'] * 13, items=['2.02'] * 12 + ['4.02'])
+        data = {'cik': '0001045810', 'tickers': ['NVDA'], 'filings': {'recent': recent}}
+        scan = filing_risk_screen(data, 'NVDA', 1045810, date(2026, 12, 12))
+        self.assertEqual(scan['status'], 'flagged')
+        self.assertEqual(scan['examined'], 13)
+        self.assertEqual(scan['flags'][0]['item'], '4.02')
+        recent['items'][-1] = ''
+        self.assertEqual(filing_risk_screen(data, 'NVDA', 1045810, date(2026, 12, 12))['status'], 'incomplete')
+
     def test_endpoint_rejects_untracked_symbols_before_loading_sources(self):
         client = TestClient(app)
         url = '/api/v1/research/catalysts?ticker=NVDA'

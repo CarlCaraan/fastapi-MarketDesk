@@ -2,7 +2,7 @@
 
 <img src="docs/marketdesk.svg" alt="MarketDesk logo" width="40" height="40">
 
-**Version:** `v2.4.0`
+**Version:** `v2.4.1`
 
 
 

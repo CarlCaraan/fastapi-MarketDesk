@@ -10,6 +10,7 @@ from .catalyst_data import load_context
 SUBMISSIONS = 'https://data.sec.gov/submissions/CIK{cik:010}.json'
 LOOKBACK_DAYS = 90
 MAX_FILINGS = 12
+RISK_ITEMS = frozenset(('1.03', '2.04', '4.02'))
 # https://www.sec.gov/files/form8-k.pdf — report the item, not an inference about the issuer.
 ITEMS = {
     '1.01': ('Material agreement', 'Read the terms and conditions. An agreement is not necessarily a completed transaction.'),
@@ -30,7 +31,7 @@ ITEMS = {
 }
 
 
-def filing_events(payload, ticker, cik, as_of):
+def _scan_filings(payload, ticker, cik, as_of):
     if str(payload['cik']) != f'{cik:010}' or ticker not in payload['tickers']:
         raise ValueError('SEC issuer identity mismatch')
     recent = payload['filings']['recent']
@@ -38,27 +39,58 @@ def filing_events(payload, ticker, cik, as_of):
     if any(not isinstance(recent[key], list) for key in columns):
         raise ValueError('Invalid SEC filing metadata')
     groups = {}
+    incomplete = False
     for form, filed, accession, document, items in zip(*(recent[key] for key in columns), strict=True):
-        if form not in ('8-K', '8-K/A') or not all(isinstance(v, str) for v in (filed, accession, document, items)):
+        if form not in ('8-K', '8-K/A'):
             continue
         try:
             day = date.fromisoformat(filed)
-        except ValueError:
+        except (TypeError, ValueError):
+            incomplete = True
             continue
         if not as_of - timedelta(days=LOOKBACK_DAYS - 1) <= day <= as_of:
             continue
-        if not re.fullmatch(r'[0-9]{10}-[0-9]{2}-[0-9]{6}', accession) or not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9_.-]*\.html?', document):
+        if (not all(isinstance(v, str) for v in (accession, document, items))
+                or not re.fullmatch(r'[0-9]{10}-[0-9]{2}-[0-9]{6}', accession)
+                or not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9_.-]*\.html?', document)):
+            incomplete = True
             continue
-        codes = tuple(dict.fromkeys(item.strip() for item in items.split(',') if item.strip() in ITEMS))
-        if codes:
-            groups.setdefault(accession, (day, form, document, codes))
+        codes = tuple(dict.fromkeys(item.strip() for item in items.split(',')))
+        if any(not re.fullmatch(r'[0-9]\.[0-9]{2}', code) for code in codes):
+            incomplete = True
+        record = (day, form, document, tuple(code for code in codes if code in ITEMS))
+        if accession in groups and groups[accession] != record:
+            incomplete = True  # Conflicting metadata cannot produce a clear screen.
+            previous = groups[accession]
+            record = (*previous[:3], tuple(dict.fromkeys((*previous[3], *record[3]))))
+        groups[accession] = record
     events = []
-    for accession, (day, form, document, codes) in sorted(groups.items(), key=lambda pair: pair[1][0], reverse=True)[:MAX_FILINGS]:
+    for accession, (day, form, document, codes) in sorted(groups.items(), key=lambda pair: pair[1][0], reverse=True):
         url = f'https://www.sec.gov/Archives/edgar/data/{cik}/{accession.replace("-", "")}/{document}'
         for code in codes:
             title, boundary = ITEMS[code]
             events.append(dict(item=code, title=title, boundary=boundary, form=form, filed=day.isoformat(), accession=accession, url=url))
-    return events
+    return events, len(groups), incomplete
+
+
+def _display_events(events):
+    # The UI cap is presentation only. Risk screening sees all parsed recent filings.
+    accessions = set(list(dict.fromkeys(event['accession'] for event in events))[:MAX_FILINGS])
+    return [event for event in events if event['accession'] in accessions]
+
+
+def _risk_screen(events, examined, incomplete):
+    flags = [event for event in events if event['item'] in RISK_ITEMS]
+    return {'status': 'flagged' if flags else 'incomplete' if incomplete or not examined else 'clear',
+            'examined': examined, 'flags': flags[:MAX_FILINGS]}
+
+
+def filing_events(payload, ticker, cik, as_of):
+    return _display_events(_scan_filings(payload, ticker, cik, as_of)[0])
+
+
+def filing_risk_screen(payload, ticker, cik, as_of):
+    return _risk_screen(*_scan_filings(payload, ticker, cik, as_of))
 
 
 def _filings(ticker):
@@ -66,9 +98,10 @@ def _filings(ticker):
         cik = resolve_cik(ticker)
         if cik is not None:
             payload = _document(SUBMISSIONS.format(cik=cik), int(monotonic() // 600))
+            events, examined, incomplete = _scan_filings(payload, ticker, cik, date.today())
             return {'status': 'available', 'days': LOOKBACK_DAYS, 'filing_limit': MAX_FILINGS,
                     'metadata_url': SUBMISSIONS.format(cik=cik),
-                    'events': filing_events(payload, ticker, cik, date.today()), 'sic': payload.get('sic')}
+                    'events': _display_events(events), 'risk_screen': _risk_screen(events, examined, incomplete), 'sic': payload.get('sic')}
     except (OSError, HTTPException, ValueError, KeyError, TypeError, AttributeError):
         pass
     return {'status': 'unavailable'}

@@ -51,6 +51,8 @@ def market_data_check(ticker):
     return {
         'status': 'available' if full_window else 'limited',
         'five_session_return_pct': (close / prior[-5][3] - 1) * 100 if full_window else None,
+        'five_start': recent[-6][0].isoformat() if len(recent) >= 6 else None,
+        'previous_session': recent[-2][0].isoformat() if len(recent) >= 2 else None,
         'source': SOURCE, 'session_date': day.isoformat(), 'close': close,
         'prior_sessions': len(prior), 'required_prior_sessions': PRIOR_SESSIONS,
         'prior_high': high, 'prior_low': low, 'relative_volume': relative,
