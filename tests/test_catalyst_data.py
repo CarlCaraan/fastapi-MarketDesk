@@ -1,8 +1,28 @@
 import unittest
 from datetime import date, timedelta
+from unittest.mock import patch
 
 
 class CatalystDataTests(unittest.TestCase):
+    def test_sentiment_uses_verified_backup_when_yahoo_is_missing(self):
+        from app.modules.research.market import catalyst_data as module
+        days = [date(2026, 12, day) for day in (7, 8, 9, 10, 11, 14, 15)]
+        def backup(symbol, now, **kwargs):
+            if symbol == 'QQQ':
+                return []
+            return [(day, (price,) * 4 + (100,)) for day, price in zip(days, range(100, 107))]
+        with patch.object(module, 'load_rows', side_effect=ValueError('missing close')), \
+             patch.object(module, 'load_backup_rows', backup, create=True), \
+             patch.object(module, '_safe_rate', return_value=None), \
+             patch.object(module, 'load_vix', return_value={days[-2]: 20, days[-1]: 21}):
+            result = module.load_context('MSFT', '3674')['sentiment']
+        self.assertIsNotNone(result)
+        self.assertEqual(result['session'], '2026-12-15')
+        self.assertAlmostEqual(result['broad']['five'], (106 / 101 - 1) * 100)
+        self.assertIsNone(result['nasdaq'])
+        self.assertEqual(result['price_sources'], ['Alpaca SIP'])
+        self.assertEqual(result['vix']['point_change'], 1)
+
     def test_sentiment_compares_matching_sessions_without_inventing_missing_readings(self):
         from app.modules.research.market.market_sentiment import sentiment_snapshot
         days = [date(2026, 12, d) for d in (4, 7, 8, 9, 10, 11)]

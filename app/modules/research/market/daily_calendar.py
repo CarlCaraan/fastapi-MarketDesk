@@ -27,12 +27,17 @@ def last_settled_calendar_day(eastern_now):
     return today if settled else today - timedelta(days=1)
 
 
+def last_scheduled_session(cutoff):
+    while cutoff >= FIRST_DATE and (cutoff.weekday() >= 5 or cutoff.isoformat() in HOLIDAYS):
+        cutoff -= timedelta(days=1)
+    if not FIRST_DATE <= cutoff <= LAST_DATE:
+        raise ValueError('U.S. market calendar coverage is unavailable.')
+    return cutoff
+
+
 def require_consecutive_sessions(days, cutoff):
     # Walk backward from the last expected session, not the last row the feed returned.
-    cursor = cutoff
     for actual in reversed(days):
-        while cursor >= FIRST_DATE and (cursor.weekday() >= 5 or cursor.isoformat() in HOLIDAYS):
-            cursor -= timedelta(days=1)
-        if cursor < FIRST_DATE or actual != cursor:
+        if actual != last_scheduled_session(cutoff):
             raise ValueError('Scheduled daily session is missing or out of order.')
-        cursor -= timedelta(days=1)
+        cutoff = actual - timedelta(days=1)

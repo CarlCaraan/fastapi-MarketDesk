@@ -1,7 +1,9 @@
 """Independent daily market context; never inferred from a screenshot or the model."""
 
+from datetime import datetime, timezone
 from statistics import fmean
 
+from ..market import alpaca_daily
 from ..market.candles import IncompleteDailyCandle, MINIMUM_RELATIVE_VOLUME, SOURCE, load_rows
 from .ticker_sentiment import ticker_sentiment
 from .technical_checks import daily_technical_checks
@@ -28,9 +30,12 @@ def market_data_check(ticker):
         except ValueError:
             continue
     else:
+        backup = alpaca_daily.load_backup_rows(ticker, datetime.now(timezone.utc), limit=201, minimum=PRIOR_SESSIONS + 1)
+        if backup and all(backup[-1][0] == error.session for error in incomplete):
+            return _summarize(backup, alpaca_daily.SOURCE)
         if not incomplete:
             return {'status': 'unavailable'}
-        error = max(incomplete, key=lambda item: (item.session, item.historical is not None, len(item.history)))
+        error = max(incomplete, key=IncompleteDailyCandle.observation_priority)
         historical = None
         if error.historical is not None:
             day, close = error.historical
@@ -38,8 +43,13 @@ def market_data_check(ticker):
             score = _sentiment(error.history[-(PRIOR_SESSIONS + 1):])
             if score is not None and error.history[-1][0] == day:
                 historical['fear_greed'] = score
-        return {'status': 'incomplete', 'source': SOURCE, 'session_date': error.session.isoformat(), 'historical': historical}
+        return {'status': 'incomplete', 'source': SOURCE, 'session_date': error.session.isoformat(),
+                'historical': historical, 'historical_preview': _summarize(error.history, SOURCE) if error.history else None}
 
+    return _summarize(rows, SOURCE)
+
+
+def _summarize(rows, source):
     # Ang huling completed candle lang ang sinusuri. Huwag isama sa sariling baseline.
     day, (_, _, _, close, volume) = rows[-1]
     recent = rows[-(PRIOR_SESSIONS + 1):]
@@ -53,7 +63,7 @@ def market_data_check(ticker):
         'five_session_return_pct': (close / prior[-5][3] - 1) * 100 if full_window else None,
         'five_start': recent[-6][0].isoformat() if len(recent) >= 6 else None,
         'previous_session': recent[-2][0].isoformat() if len(recent) >= 2 else None,
-        'source': SOURCE, 'session_date': day.isoformat(), 'close': close,
+        'source': source, 'session_date': day.isoformat(), 'close': close,
         'prior_sessions': len(prior), 'required_prior_sessions': PRIOR_SESSIONS,
         'prior_high': high, 'prior_low': low, 'relative_volume': relative,
         'volume_threshold': MINIMUM_RELATIVE_VOLUME,

@@ -11,6 +11,24 @@ def candles(close, volume, count=21):
 
 
 class MarketDataCheckTests(unittest.TestCase):
+    def setUp(self):
+        # Yahoo parser/preview fixtures must never use locally configured Alpaca keys.
+        backup = patch('app.modules.research.market.alpaca_daily.load_backup_rows', return_value=[])
+        backup.start()
+        self.addCleanup(backup.stop)
+
+    def test_newer_verified_history_wins_over_longer_older_history(self):
+        from app.modules.research.market import candles as source
+        from app.modules.research.chart import chart_market_data
+        history = candles(102, 1000)
+        latest = (date(2026, 12, 7), (100, 110, 90, 105, 1000))
+        observations = [source.IncompleteDailyCandle(date(2026, 12, 8), (history[-1][0], 102), history),
+                        source.IncompleteDailyCandle(date(2026, 12, 8), (latest[0], 105), [latest])]
+        with patch.object(chart_market_data, 'load_rows', side_effect=observations):
+            result = chart_market_data.market_data_check('TEST')
+        self.assertEqual(result['historical']['session_date'], '2026-12-07')
+        self.assertEqual(result['historical_preview']['close'], 105)
+
     def test_failed_short_retry_preserves_specific_incomplete_observation(self):
         from app.modules.research.market import candles as source
         from app.modules.research.chart import chart_market_data
@@ -81,8 +99,16 @@ class MarketDataCheckTests(unittest.TestCase):
             clock.now.return_value = now
             result = chart_market_data.market_data_check('TEST')
             decision = decision_summary.summarize_decision(result, None, [], timeout=20)
-        self.assertEqual(result, {'status': 'incomplete', 'source': 'Yahoo Finance', 'session_date': '2026-12-07',
-                                  'historical': {'session_date': '2026-12-04', 'close': 126}})
+        preview = result['historical_preview']
+        self.assertEqual({key: value for key, value in result.items() if key != 'historical_preview'},
+                         {'status': 'incomplete', 'source': 'Yahoo Finance', 'session_date': '2026-12-07',
+                          'historical': {'session_date': '2026-12-04', 'close': 126}})
+        self.assertEqual((preview['status'], preview['source'], preview['session_date'], preview['close']),
+                         ('limited', 'Yahoo Finance', '2026-12-04', 126))
+        self.assertIsNone(preview['previous_session'])
+        self.assertIsNone(preview['five_start'])
+        self.assertIsNone(preview['fear_greed'])
+        self.assertNotIn('historical_preview', preview)
         self.assertEqual((decision['label'], decision['reason'], decision['score']), ('insufficient_data', 'daily_incomplete', None))
         self.assertEqual(decision['evidence_checklist']['daily_data'], 'incomplete')
         self.assertTrue(all(decision['evidence_checklist'][k] == 'unavailable' for k in ('range', 'volume', 'momentum')))
@@ -96,6 +122,39 @@ class MarketDataCheckTests(unittest.TestCase):
             clock.now.return_value = now
             recovered = chart_market_data.market_data_check('TEST')
         self.assertEqual((recovered['status'], recovered['session_date'], recovered['close']), ('limited', '2026-12-07', 117))
+
+    def test_historical_preview_retains_latest_contiguous_valid_suffix(self):
+        from app.modules.research.market import candles as source
+        from app.modules.research.chart import chart_market_data
+        days = [datetime(2026, 12, day, 15, tzinfo=timezone.utc) for day in (9, 10, 11, 14, 15)]
+        bars = {'open': [99] * 5, 'high': [101] * 5, 'low': [98] * 5,
+                'close': [100, None, 99, 98, None], 'volume': [1000] * 5}
+        payload = {'chart': {'result': [{'meta': {'symbol': 'TEST', 'currency': 'USD',
+                   'exchangeTimezoneName': 'America/New_York', 'dataGranularity': '1d',
+                   'currentTradingPeriod': {'regular': {'end': datetime(2026, 12, 15, 21, tzinfo=timezone.utc).timestamp()}}},
+                   'timestamp': [day.timestamp() for day in days], 'indicators': {'quote': [bars]}}]}}
+        now = datetime(2026, 12, 16, 1, tzinfo=timezone.utc)
+        with patch.object(chart_market_data, 'load_rows', side_effect=lambda ticker, **kw: source.completed_rows(
+                payload, ticker, now, kw['limit'], require_settled_session=True)):
+            daily = chart_market_data.market_data_check('TEST')
+        preview = daily['historical_preview']
+        self.assertEqual((preview['session_date'], preview['previous_session'], preview['prior_sessions']),
+                         ('2026-12-14', '2026-12-11', 1))
+        self.assertIsNone(preview['fear_greed'])
+
+    def test_absent_yahoo_session_retains_historical_preview(self):
+        from app.modules.research.market import candles as source
+        from app.modules.research.chart import chart_market_data
+        friday = datetime(2026, 12, 11, 15, tzinfo=timezone.utc)
+        now = datetime(2026, 12, 16, 12, tzinfo=timezone.utc)
+        data = {'meta': {'symbol': 'TEST', 'currency': 'USD', 'exchangeTimezoneName': 'America/New_York',
+                         'dataGranularity': '1d'}, 'timestamp': [friday.timestamp()],
+                'indicators': {'quote': [{name: [100] for name in ('open', 'high', 'low', 'close', 'volume')}]}}
+        with patch.object(chart_market_data, 'load_rows', side_effect=lambda ticker, **kw: source.completed_rows(
+                {'chart': {'result': [data]}}, ticker, now, kw['limit'], require_settled_session=True)):
+            result = chart_market_data.market_data_check('TEST')
+        self.assertEqual((result['status'], result.get('session_date')), ('incomplete', '2026-12-15'))
+        self.assertEqual(result['historical_preview']['session_date'], '2026-12-11')
 
     def test_missing_friday_is_rejected_even_after_metadata_moves_to_monday(self):
         from app.modules.research.market.candles import completed_rows

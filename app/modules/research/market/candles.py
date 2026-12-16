@@ -2,13 +2,14 @@
 
 import json
 from datetime import datetime, timedelta, timezone
+from http.client import HTTPException
 from math import isfinite
 from statistics import fmean
 from urllib.parse import quote
 from urllib.request import Request, urlopen
 from zoneinfo import ZoneInfo
 
-from .daily_calendar import last_settled_calendar_day, require_consecutive_sessions
+from .daily_calendar import last_scheduled_session, last_settled_calendar_day, require_consecutive_sessions
 
 NY = ZoneInfo('America/New_York')
 SOURCE = 'Yahoo Finance'
@@ -17,11 +18,14 @@ MINIMUM_RELATIVE_VOLUME = 1.5
 
 
 class IncompleteDailyCandle(ValueError):
-    def __init__(self, session, historical, history=()):
-        super().__init__('Latest daily candle is incomplete.')
+    def __init__(self, session, historical, history=(), *, message='Latest daily candle is incomplete.'):
+        super().__init__(message)
         self.session = session
         self.historical = historical
         self.history = history
+
+    def observation_priority(self):
+        return (self.session, self.historical[0].toordinal() if self.historical else 0, len(self.history))
 
 
 def _validate_candle(values):
@@ -30,6 +34,23 @@ def _validate_candle(values):
     o, h, l, c, _ = values
     if not l <= min(o, c) <= max(o, c) <= h:
         raise ValueError('Daily candle prices do not reconcile.')
+
+
+def _incomplete(session, rows, limit, **kwargs):
+    history = []
+    days = sorted((day for day in rows if day < session), reverse=True)[:limit]
+    for day in days:
+        try:
+            _validate_candle(rows[day])
+            cutoff = history[-1][0] - timedelta(days=1) if history else day
+            require_consecutive_sessions([day], cutoff)
+        except ValueError:
+            if history:
+                break
+            continue
+        history.append((day, rows[day]))
+    historical = (history[0][0], history[0][1][3]) if history else None
+    return IncompleteDailyCandle(session, historical, list(reversed(history)), **kwargs)
 
 
 def completed_rows(payload, ticker: str, now: datetime, limit: int | None = REQUIRED_SESSIONS, *, require_settled_session=False):
@@ -58,8 +79,7 @@ def completed_rows(payload, ticker: str, now: datetime, limit: int | None = REQU
         if day in rows:
             raise ValueError('The daily price history contains duplicate sessions.')
         rows[day] = values
-    all_days = sorted(rows)
-    days = all_days
+    days = sorted(rows)
     if limit is not None:
         days = days[-limit:]
     if not days:
@@ -67,35 +87,24 @@ def completed_rows(payload, ticker: str, now: datetime, limit: int | None = REQU
     last = days[-1]
     cutoff = today if ended else today - timedelta(days=1)
     if require_settled_session:
+        expected = last_scheduled_session(calendar_cutoff)
         published = meta.get('regularMarketTime')
         if type(published) in (int, float) and isfinite(published):
             published_day = datetime.fromtimestamp(published, NY).date()
             if last < published_day <= cutoff:
-                raise ValueError('Latest published regular session has no completed daily candle.')
-        if ended and last != today:
-            raise ValueError('The completed regular session candle has not arrived.')
+                raise _incomplete(expected, rows, limit, message='Latest published regular session has no completed daily candle.')
+        if expected not in rows:
+            raise _incomplete(expected, rows, limit, message='Scheduled daily session is missing or out of order.')
+        try:
+            _validate_candle(rows[expected])
+        except ValueError as error:
+            raise _incomplete(expected, rows, limit) from error
         require_consecutive_sessions(days, calendar_cutoff)
     gap = (cutoff - last).days
     if gap > 7 or sum((last + timedelta(days=i)).weekday() < 5 for i in range(1, gap + 1)) > 1:
         raise ValueError('Latest completed daily candle is stale.')
     result = [(day, rows[day]) for day in days]
-    if require_settled_session and any(value is None for value in rows[last]):
-        historical = None
-        for day, values in reversed(result[:-1]):
-            try:
-                _validate_candle(values)
-            except ValueError:
-                continue
-            historical = (day, values[3])
-            break
-        history_days = all_days[:-1] if limit is None else all_days[-limit-1:-1]
-        try:
-            require_consecutive_sessions(history_days, last - timedelta(days=1))
-            for day in history_days:
-                _validate_candle(rows[day])
-        except ValueError:
-            history_days = []
-        raise IncompleteDailyCandle(last, historical, [(day, rows[day]) for day in history_days])
+
     for _, values in result:
         _validate_candle(values)
     return result
@@ -138,13 +147,13 @@ def load_rows(ticker: str, *, period='6mo', limit=REQUIRED_SESSIONS, timeout=7, 
             url = f'https://{host}/v8/finance/chart/{quote(ticker, safe="")}?range={quote(period, safe="")}&interval=1d&includePrePost=false'
             with urlopen(Request(url, headers={'User-Agent': 'Mozilla/5.0'}), timeout=timeout) as response:
                 payload = json.loads(response.read(512 * 1024))
-        except (OSError, ValueError):
+        except (OSError, HTTPException, ValueError):
             continue
         try:
             return completed_rows(payload, ticker, datetime.now(timezone.utc), limit,
                                   require_settled_session=require_settled_session)
         except IncompleteDailyCandle as error:
-            if incomplete is None or (len(error.history), error.historical is not None) > (len(incomplete.history), incomplete.historical is not None):
+            if incomplete is None or error.observation_priority() > incomplete.observation_priority():
                 incomplete = error
         except ValueError:
             if not require_settled_session:

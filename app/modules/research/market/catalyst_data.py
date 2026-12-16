@@ -1,7 +1,7 @@
 """Measured market and policy-rate context, not a cause attribution."""
 import csv
 from concurrent.futures import ThreadPoolExecutor
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal, InvalidOperation
 from functools import lru_cache
 from http.client import HTTPException
@@ -9,7 +9,8 @@ from http.client import HTTPException
 from time import monotonic
 from urllib.request import urlopen
 
-from .candles import load_rows
+from .alpaca_daily import SOURCE as BACKUP_SOURCE, load_backup_rows
+from .candles import SOURCE, load_rows
 from .market_data import MARKET_BENCHMARK, sector_benchmark
 from .market_sentiment import load_vix, sentiment_snapshot
 
@@ -65,33 +66,42 @@ def _safe_rate(today, hour):
         return None
 
 
-def _prices(symbol):
+def _prices(symbol, now):
     try:
-        return load_rows(symbol, period='1mo', limit=7, timeout=2.5, require_settled_session=True)
+        return load_rows(symbol, period='1mo', limit=7, timeout=2.5, require_settled_session=True), SOURCE
     except (ValueError, HTTPException, OSError):
-        return []
+        # Replace the entire series for this symbol. Never splice a provider's bars.
+        rows = load_backup_rows(symbol, now, limit=7, minimum=6)
+        return rows, BACKUP_SOURCE if rows else None
 
 
-def _sector_prices(ticker, sic, hour):
+def _sector_prices(ticker, sic, hour, now):
     try:
         # SEC SIC 3674 is the semiconductor industry. Use a sector proxy only when identified.
         sector = 'SOXX' if sic == '3674' else sector_benchmark(ticker, hour)
     except HTTPException:
         sector = MARKET_BENCHMARK
-    return (None, []) if sector == MARKET_BENCHMARK else (sector, _prices(sector))
+    return (None, ([], None)) if sector == MARKET_BENCHMARK else (sector, _prices(sector, now))
 
 
 def load_context(ticker, sic=None):
     hour, today = int(monotonic() // 3600), date.today()
+    now = datetime.now(timezone.utc)
     with ThreadPoolExecutor(max_workers=7) as pool:
-        prices = {symbol: pool.submit(_prices, symbol) for symbol in dict.fromkeys((ticker, MARKET_BENCHMARK, 'QQQ', 'RSP'))}
-        sector_future = pool.submit(_sector_prices, ticker, sic, hour)
+        prices = {symbol: pool.submit(_prices, symbol, now) for symbol in dict.fromkeys((ticker, MARKET_BENCHMARK, 'QQQ', 'RSP'))}
+        sector_future = pool.submit(_sector_prices, ticker, sic, hour, now)
         rate = pool.submit(_safe_rate, today, hour)
         vix = pool.submit(load_vix, today, hour)
-        stock, broad, nasdaq, equal_weight = (prices[symbol].result() for symbol in (ticker, MARKET_BENCHMARK, 'QQQ', 'RSP'))
-        sector, sector_rows = sector_future.result()
+        readings = [prices[symbol].result() for symbol in (ticker, MARKET_BENCHMARK, 'QQQ', 'RSP')]
+        stock, broad, nasdaq, equal_weight = [rows for rows, _ in readings]
+        sector, (sector_rows, sector_source) = sector_future.result()
+        sentiment = sentiment_snapshot(stock, broad, nasdaq, sector, sector_rows, equal_weight, vix.result())
+        if sentiment:
+            window = sentiment['previous_session'], sentiment['session']
+            sentiment['price_sources'] = sorted({source for rows, source in [*readings, (sector_rows, sector_source)]
+                                                  if source and tuple(day.isoformat() for day, _ in rows[-2:]) == window})
         return {
             'market': market_snapshot(stock, broad, sector, sector_rows),
             'fed': rate.result(),
-            'sentiment': sentiment_snapshot(stock, broad, nasdaq, sector, sector_rows, equal_weight, vix.result()),
+            'sentiment': sentiment,
         }

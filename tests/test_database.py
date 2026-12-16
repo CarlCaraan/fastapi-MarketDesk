@@ -9,7 +9,11 @@ from main import app
 
 
 class DatabaseHealthTests(unittest.TestCase):
-    def tearDown(self):
+    def setUp(self):
+        self.reset_engine()
+        self.addCleanup(self.reset_engine)
+
+    def reset_engine(self):
         if get_engine.cache_info().currsize:
             get_engine().dispose()
             get_engine.cache_clear()

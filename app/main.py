@@ -17,7 +17,7 @@ from app.modules.technical_analysis.router import router as technical_analysis_r
 from app.modules.research.router import router as research_router
 from app.modules.settings.router import router as settings_router
 
-APP_VERSION = "2.6.1"
+APP_VERSION = "2.8.2"
 
 # Gumawa ng FastAPI app, tapos ikabit ang routes ng bawat feature.
 app = FastAPI(title="Market Desk API", version=APP_VERSION)
