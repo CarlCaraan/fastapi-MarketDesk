@@ -20,9 +20,12 @@ class FundamentalsTests(unittest.TestCase):
 
     def test_legacy_directory_is_only_a_fallback_for_an_unavailable_json_request(self):
         from app.modules.research.evidence import fundamentals as sec
-        with patch.object(sec, '_document', side_effect=[OSError('SEC unavailable'), 'amd\t2488\n']) as document:
+        with patch.object(sec, '_document', side_effect=[OSError('SEC unavailable'), 'amd\t2488\n', {'tickers': ['AMD']}]) as document:
             self.assertEqual(sec.resolve_cik('AMD'), 2488)
-            self.assertEqual(document.call_args.args[0], 'https://www.sec.gov/include/ticker.txt')
+            self.assertEqual(document.call_args_list[1].args[0], 'https://www.sec.gov/include/ticker.txt')
+        # A former issuer in the old list must not stand in for the current one.
+        with patch.object(sec, '_document', side_effect=[OSError('SEC unavailable'), 'blk\t1364742\n', {'tickers': []}]):
+            self.assertIsNone(sec.resolve_cik('BLK'))
         with patch.object(sec, '_document', return_value={'0': {'ticker': 'NVDA', 'cik_str': 1045810}}) as document:
             self.assertIsNone(sec.resolve_cik('AMD'))
             document.assert_called_once()
@@ -86,6 +89,20 @@ class FundamentalsTests(unittest.TestCase):
         tags.pop('PaymentsToAcquireProductiveAssets')
         self.assertIsNone(annual_metrics({'cik': 2488, 'facts': {'us-gaap': tags}}, 2488)['free_cash_flow'])
         self.assertEqual(annual_metrics({'cik': 1234, 'facts': {'us-gaap': tags}}, 2488)['status'], 'unavailable')
+
+    def test_newest_year_is_found_after_a_company_changes_its_revenue_tag(self):
+        from app.modules.research.evidence.fundamentals import annual_metrics
+        def rows(year, new, old):
+            base = dict(form='10-K', accn=f'0000000001-{(year + 1) % 100:02}-000001', filed=f'{year + 1}-02-20')
+            return [dict(base, start=f'{year}-01-01', end=f'{year}-12-31', val=new),
+                    dict(base, start=f'{year - 1}-01-01', end=f'{year - 1}-12-31', val=old)]
+        for tag in ('RevenuesNetOfInterestExpense', 'RegulatedAndUnregulatedOperatingRevenue',
+                    'RevenueFromContractWithCustomerIncludingAssessedTax'):
+            with self.subTest(tag=tag):
+                facts = {'Revenues': {'units': {'USD': rows(2016, 50, 40)}}, tag: {'units': {'USD': rows(2025, 110, 100)}}}
+                result = annual_metrics({'cik': 1, 'facts': {'us-gaap': facts}}, 1)
+                self.assertEqual((result['period_end'], result['revenue']['current']), ('2025-12-31', 110))
+                self.assertAlmostEqual(result['revenue']['yoy_pct'], 10)
 
     def test_route_requires_session_and_tracked_ticker(self):
         client = TestClient(app)

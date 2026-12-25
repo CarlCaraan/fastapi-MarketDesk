@@ -15,7 +15,11 @@ from ..models.service import NoRedirect
 TICKERS = 'https://www.sec.gov/files/company_tickers.json'
 LEGACY_TICKERS = 'https://www.sec.gov/include/ticker.txt'
 FACTS = 'https://data.sec.gov/api/xbrl/companyfacts/CIK{cik:010}.json'
-REVENUE = ('RevenueFromContractWithCustomerExcludingAssessedTax', 'Revenues', 'SalesRevenueNet')
+SUBMISSIONS = 'https://data.sec.gov/submissions/CIK{cik:010}.json'
+# Banks and utilities report total revenue under their own tags. Order is the preference within one filing.
+REVENUE = ('RevenueFromContractWithCustomerExcludingAssessedTax', 'Revenues', 'SalesRevenueNet',
+           'RevenuesNetOfInterestExpense', 'RegulatedAndUnregulatedOperatingRevenue',
+           'RevenueFromContractWithCustomerIncludingAssessedTax')
 EPS = 'EarningsPerShareDiluted'
 OPERATING = 'NetCashProvidedByUsedInOperatingActivities'
 CAPEX = 'PaymentsToAcquirePropertyPlantAndEquipment'
@@ -143,7 +147,12 @@ def resolve_cik(ticker):
         legacy = _document(LEGACY_TICKERS, window)
         matches = {parse_cik(cik) for line in legacy.splitlines() for symbol, _, cik in [line.partition('\t')]
                    if symbol.upper() == ticker}
-        return matches.pop() if len(matches) == 1 else None
+        cik = matches.pop() if len(matches) == 1 else None
+        if cik is None:
+            return None
+        # The older list can point to a former issuer. Confirm that SEC still lists this ticker for it.
+        record = _document(SUBMISSIONS.format(cik=cik), int(monotonic() // 600))
+        return cik if ticker in record['tickers'] else None
     if not isinstance(listings, dict):
         return None
     # Match the exact symbol only; never guess between share classes or issuers.

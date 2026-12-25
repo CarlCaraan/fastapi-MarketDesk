@@ -4,14 +4,17 @@ from http.client import HTTPException
 import re
 from time import monotonic
 
-from .fundamentals import _document, parse_cik, resolve_cik
+from .fundamentals import SUBMISSIONS, _document, parse_cik, resolve_cik
 from ..market.catalyst_data import load_context
 from .fund_evidence import registered_fund_names
 
-SUBMISSIONS = 'https://data.sec.gov/submissions/CIK{cik:010}.json'
 LOOKBACK_DAYS = 90
 MAX_FILINGS = 12
 RISK_ITEMS = frozenset(('1.03', '2.04', '4.02'))
+# These need a person to read them. The category alone is not adverse.
+REVIEW_ITEMS = frozenset(('2.06', '3.01', '4.01'))
+RECENT_RESULTS_DAYS = 30  # Covers the 20-session dip window.
+FOREIGN_FORMS = frozenset(('20-F', '40-F', '6-K'))
 # https://www.sec.gov/files/form8-k.pdf — report the item, not an inference about the issuer.
 ITEMS = {
     '1.01': ('Material agreement', 'Read the terms and conditions. An agreement is not necessarily a completed transaction.'),
@@ -81,10 +84,13 @@ def _display_events(events):
     return [event for event in events if event['accession'] in accessions]
 
 
-def _risk_screen(events, examined, incomplete):
+def _risk_screen(events, examined, incomplete, as_of):
     flags = [event for event in events if event['item'] in RISK_ITEMS]
+    results_since = (as_of - timedelta(days=RECENT_RESULTS_DAYS)).isoformat()
+    review = [event for event in events if event['item'] in REVIEW_ITEMS
+              or (event['item'] == '2.02' and event['filed'] >= results_since)]
     return {'status': 'flagged' if flags else 'incomplete' if incomplete or not examined else 'clear',
-            'examined': examined, 'flags': flags[:MAX_FILINGS]}
+            'examined': examined, 'flags': flags[:MAX_FILINGS], 'review': review[:MAX_FILINGS]}
 
 
 def filing_events(payload, ticker, cik, as_of):
@@ -92,7 +98,7 @@ def filing_events(payload, ticker, cik, as_of):
 
 
 def filing_risk_screen(payload, ticker, cik, as_of):
-    return _risk_screen(*_scan_filings(payload, ticker, cik, as_of))
+    return _risk_screen(*_scan_filings(payload, ticker, cik, as_of), as_of)
 
 
 def _filings(ticker):
@@ -100,10 +106,13 @@ def _filings(ticker):
         cik = resolve_cik(ticker)
         if cik is not None:
             payload = _document(SUBMISSIONS.format(cik=cik), int(monotonic() // 600))
-            events, examined, incomplete = _scan_filings(payload, ticker, cik, date.today())
+            today = date.today()
+            events, examined, incomplete = _scan_filings(payload, ticker, cik, today)
+            forms = set(payload['filings']['recent']['form'])
             return {'status': 'available', 'days': LOOKBACK_DAYS, 'filing_limit': MAX_FILINGS,
                     'metadata_url': SUBMISSIONS.format(cik=cik),
-                    'events': _display_events(events), 'risk_screen': _risk_screen(events, examined, incomplete), 'sic': payload.get('sic')}
+                    'events': _display_events(events), 'risk_screen': _risk_screen(events, examined, incomplete, today),
+                    'foreign_filer': bool(forms & FOREIGN_FORMS) and not forms & {'10-K', '10-Q'}, 'sic': payload.get('sic')}
     except (OSError, HTTPException, ValueError, KeyError, TypeError, AttributeError):
         pass
     return {'status': 'unavailable'}

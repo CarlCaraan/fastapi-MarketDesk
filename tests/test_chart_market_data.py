@@ -206,6 +206,7 @@ class MarketDataCheckTests(unittest.TestCase):
                 result = market_data_check('TEST')
                 self.assertEqual(result['status'], 'available')
                 self.assertIn('score', result['fear_greed'])
+                self.assertEqual((result['window_high'], result['window_sessions']), (max(110, close), 21))
                 self.assertEqual((result['session_date'], result['close'], result['prior_high'], result['prior_low']), ('2026-12-04', close, 110, 90))
                 self.assertEqual((result['relation'], result['relative_volume'], result['volume_meets_threshold']), (relation, volume / 1000, meets))
 

@@ -66,6 +66,8 @@ def _summarize(rows, source):
         'source': source, 'session_date': day.isoformat(), 'close': close,
         'prior_sessions': len(prior), 'required_prior_sessions': PRIOR_SESSIONS,
         'prior_high': high, 'prior_low': low, 'relative_volume': relative,
+        # Longer context for the 20-session dip; includes the completed session.
+        'window_high': max(values[1] for _, values in rows), 'window_sessions': len(rows),
         'volume_threshold': MINIMUM_RELATIVE_VOLUME,
         'relation': ('above' if close > high else 'below' if close < low else 'inside') if full_window else None,
         'volume_meets_threshold': relative >= MINIMUM_RELATIVE_VOLUME if full_window else None,

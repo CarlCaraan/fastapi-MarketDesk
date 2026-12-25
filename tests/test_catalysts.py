@@ -52,6 +52,27 @@ class CatalystTests(unittest.TestCase):
         recent['items'][-1] = ''
         self.assertEqual(filing_risk_screen(data, 'NVDA', 1045810, date(2026, 12, 12))['status'], 'incomplete')
 
+    def test_review_items_and_recent_results_are_separate_from_flags(self):
+        from app.modules.research.evidence import catalysts
+        recent = dict(form=['8-K'] * 4, filingDate=['2026-12-10', '2026-11-12', '2026-11-11', '2026-10-01'],
+                      accessionNumber=[f'0001045810-26-{i:06}' for i in range(4)],
+                      primaryDocument=['nvda.htm'] * 4, items=['5.02', '2.02', '2.02', '3.01'])
+        data = {'cik': '0001045810', 'tickers': ['NVDA'], 'filings': {'recent': recent}}
+        scan = catalysts.filing_risk_screen(data, 'NVDA', 1045810, date(2026, 12, 12))
+        self.assertEqual((scan['status'], scan['flags']), ('clear', []))
+        self.assertEqual([(event['item'], event['filed']) for event in scan['review']],
+                         [('2.02', '2026-11-12'), ('3.01', '2026-10-01')])
+
+    def test_foreign_filers_are_identified_from_their_forms(self):
+        from app.modules.research.evidence import catalysts
+        for forms, wanted in ((['6-K', '20-F'], True), (['8-K', '10-K'], False), (['6-K', '10-Q'], False)):
+            recent = dict(form=forms, filingDate=['2026-01-02'] * 2, accessionNumber=['0001045810-26-000001', '0001045810-26-000002'],
+                          primaryDocument=['a.htm'] * 2, items=[''] * 2)
+            data = {'cik': '1', 'tickers': ['TSM'], 'filings': {'recent': recent}}
+            with self.subTest(forms=forms), patch.object(catalysts, 'resolve_cik', return_value=1), \
+                 patch.object(catalysts, '_document', return_value=data):
+                self.assertIs(catalysts._filings('TSM')['foreign_filer'], wanted)
+
     def test_endpoint_rejects_untracked_symbols_before_loading_sources(self):
         client = TestClient(app)
         url = '/api/v1/research/catalysts?ticker=NVDA'

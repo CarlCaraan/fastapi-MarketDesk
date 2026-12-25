@@ -19,18 +19,20 @@ MARKET_BENCHMARK = 'SPY'
 
 
 @lru_cache(maxsize=128)
-def sector_benchmark(ticker, _hour):
+def _load_sector_benchmark(ticker, _hour):
     url = f'https://api.nasdaq.com/api/company/{quote(ticker, safe="")}/company-profile'
+    with urlopen(Request(url, headers={'User-Agent': 'Mozilla/5.0', 'Accept': 'application/json'}), timeout=2.5) as response:
+        profile = json.loads(response.read(128 * 1024))['data']
+    if profile['Symbol']['value'] != ticker or not isinstance(profile['Sector']['value'], str):
+        raise ValueError('Sector profile unavailable.')
+    return SECTOR_ETF.get(profile['Sector']['value'].lower().strip(), MARKET_BENCHMARK)
+
+
+def sector_benchmark(ticker, hour):
     try:
-        with urlopen(Request(url, headers={'User-Agent': 'Mozilla/5.0', 'Accept': 'application/json'}), timeout=2.5) as response:
-            profile = json.loads(response.read(128 * 1024))['data']
-        if profile['Symbol']['value'] == ticker:
-            sector = profile['Sector']['value']
-            if isinstance(sector, str):
-                return SECTOR_ETF.get(sector.lower().strip(), MARKET_BENCHMARK)
+        return _load_sector_benchmark(ticker, hour)
     except (OSError, ValueError, KeyError, TypeError):
-        pass
-    return MARKET_BENCHMARK
+        return MARKET_BENCHMARK  # Never cached, so the next request can recover.
 
 
 @lru_cache(maxsize=64)

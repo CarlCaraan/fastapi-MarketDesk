@@ -1,9 +1,21 @@
+import json
 import unittest
+from io import BytesIO
 from datetime import date, timedelta
 from unittest.mock import patch
 
 
 class CatalystDataTests(unittest.TestCase):
+    def test_failed_sector_lookup_is_retried_but_a_real_answer_is_cached(self):
+        from app.modules.research.market import market_data as module
+        module._load_sector_benchmark.cache_clear()
+        self.addCleanup(module._load_sector_benchmark.cache_clear)
+        profile = {'data': {'Symbol': {'value': 'MSFT'}, 'Sector': {'value': 'Technology'}}}
+        replies = [OSError('timeout'), BytesIO(b'{"data": null}'), BytesIO(json.dumps(profile).encode())]
+        with patch.object(module, 'urlopen', side_effect=replies) as request:
+            self.assertEqual([module.sector_benchmark('MSFT', 7) for _ in range(4)], ['SPY', 'SPY', 'XLK', 'XLK'])
+        self.assertEqual(request.call_count, 3)
+
     def test_sentiment_uses_verified_backup_when_yahoo_is_missing(self):
         from app.modules.research.market import catalyst_data as module
         days = [date(2026, 12, day) for day in (7, 8, 9, 10, 11, 14, 15)]
