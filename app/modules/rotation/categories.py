@@ -30,3 +30,13 @@ COMPANIES = {
     'SKHY': 'SK hynix', 'SNDK': 'Sandisk', 'STX': 'Seagate', 'SYM': 'Symbotic', 'TER': 'Teradyne',
     'TSM': 'TSMC', 'TXN': 'Texas Instruments', 'UMC': 'UMC', 'WDAY': 'Workday', 'WDC': 'Western Digital', 'ZS': 'Zscaler',
 }
+
+# Known tickers beyond the five: name and matching category keys.
+# An empty tuple is a known ticker that fits no category. Unknown tickers are also shown outside.
+TRACKED = {
+    'ANT': ('Anthropic', ('ai',)),
+    'QQQM': ('Invesco NASDAQ 100 ETF', ()),
+    'TSLA': ('Tesla', ('robotics',)),
+    'VTI': ('Vanguard Total Stock Market ETF', ()),
+    'WMT': ('Walmart', ()),
+}
