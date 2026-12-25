@@ -1,6 +1,7 @@
 import unittest
 from datetime import datetime, timedelta, timezone
 from io import BytesIO
+from threading import Event
 from unittest.mock import patch
 
 from fastapi.testclient import TestClient
@@ -134,3 +135,71 @@ class NewsTests(unittest.TestCase):
             self.assertEqual(reply.status_code, 200)
             self.assertEqual([a['title'] for a in reply.json()['articles']], ['NVDA earnings'])
             self.assertEqual(reply.json()['articles'][0]['source'], 'Example')
+
+    def test_option_and_price_pages_are_not_news(self):
+        now = datetime.now(timezone.utc)
+        junk = [
+            'ANT Aug 2027 195.000 call (ANT270820C00195000) interactive stock chart',
+            'INTC Dec 2026 110.000 put (INTC261224P00110000) stock historical prices and data',
+            'AMD 261223 295.00P (AMD261223P295000) Stock Options Chain | Quotes &amp; News',
+            'NVDA261224C00280000 Interactive Stock Chart | NVDA Dec 2026 280.000 call Stock - Yahoo Finance',
+            'MSFT,GOOGL,META | Stock Prices | Quote Comparison - Yahoo Finance',
+            'Tesla Tokenized Stock (Robinhood) price today, TSLA to USD live price, marketcap and chart',
+        ]
+        real = ['Unusual Put Option Activity in Microsoft Ahead of Earnings Next Month',
+                'Anthropic Stock Jumps 10% as Jefferies Sticks With Its Top Pick Call']
+        rows = ticker_articles(*(item(title, now, f'https://news.google.com/rss/articles/{i}', 'Yahoo Finance UK')
+                                 for i, title in enumerate(junk + real)))
+        self.assertCountEqual([row['title'] for row in rows], real)
+
+
+class NewsCacheTests(unittest.TestCase):
+    def setUp(self):
+        from app.modules.news import service
+        self.service = service
+        self.enterContext(patch.dict(service._cache, clear=True))
+        self.fetched = []
+        self.clock = 1000.0
+        self.gate = Event()
+        self.gate.set()
+        self.enterContext(patch.object(service, 'monotonic', lambda: self.clock))
+        self.enterContext(patch.object(service, 'fetch_feed', self.fetch))
+
+    def fetch(self, feed):
+        self.gate.wait(5)
+        self.fetched.append(feed[0])
+        number = len(self.fetched)
+        return [dict(title=f'{feed[0]} story {number}', source='Example', url=f'https://example.com/{number}', summary='',
+                     group=feed[1], published_at=datetime.now(timezone.utc) - timedelta(minutes=1))], None
+
+    def settle(self):
+        for pending in list(self.service._pending.values()):
+            pending.result(5)
+
+    def test_each_tracked_ticker_has_its_own_search_shared_with_its_filter(self):
+        self.service.snapshot(('AMD', 'NVDA'))
+        self.assertCountEqual(self.fetched, ['CNBC Markets', 'Google News (markets)', 'Yahoo Finance (watchlist)',
+                                             'Google News (AMD)', 'Google News (NVDA)'])
+        self.service.snapshot((), 'AMD')
+        self.assertEqual(len(self.fetched), 5)
+
+    def test_stale_result_returns_at_once_and_refreshes_behind(self):
+        first = self.service.snapshot((), 'AMD')
+        self.clock += self.service.TICKER_TTL_SECONDS
+        self.gate.clear()
+        stale = self.service.snapshot((), 'AMD', allow_stale=True)
+        self.assertEqual(stale, first)
+        # A second request joins the running refresh instead of starting another.
+        self.service.snapshot((), 'AMD', allow_stale=True)
+        self.gate.set()
+        self.settle()
+        self.assertEqual(len(self.fetched), 2)
+        self.assertNotEqual(self.service.snapshot((), 'AMD')['articles'], first['articles'])
+
+    def test_research_and_old_results_wait_for_a_new_fetch(self):
+        first = self.service.snapshot((), 'AMD')
+        self.clock += self.service.TICKER_TTL_SECONDS
+        second = self.service.snapshot((), 'AMD')
+        self.assertNotEqual(second['articles'], first['articles'])
+        self.clock += self.service.MAX_STALE_SECONDS
+        self.assertNotEqual(self.service.snapshot((), 'AMD', allow_stale=True)['articles'], second['articles'])

@@ -81,12 +81,12 @@ def parse_symbols(symbols):
 def get_news(response: Response, symbols: str = Query('', max_length=800),
              ticker: str = Query('', pattern=TICKER_PATTERN)):
     response.headers.update(HEADERS)
-    return service.snapshot(parse_symbols(symbols), ticker.upper())
+    return service.snapshot(parse_symbols(symbols), ticker.upper(), allow_stale=True)
 
 
 @router.post('/analyze', response_model=NewsAnalysisResponse)
 def analyze_news(body: AnalyzeNewsInput, response: Response):
-    _, rows, _ = service.current_rows(parse_symbols(body.symbols), body.ticker.upper())
+    _, rows, _ = service.current_rows(parse_symbols(body.symbols), body.ticker.upper(), allow_stale=True)
     matches = [row for row in rows if row['url'] == body.url]
     if not matches:
         raise HTTPException(404, 'Article is no longer in the current news feed.', headers=HEADERS)

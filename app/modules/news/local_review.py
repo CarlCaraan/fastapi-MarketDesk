@@ -8,6 +8,8 @@ from .evidence_sources import NoRedirect
 
 MODEL = 'qwen3.5:9b-q4_K_M'
 URL = 'http://127.0.0.1:11434/api/chat'
+# A cold model load alone took almost 10 seconds; leave room for it.
+TIMEOUT_SECONDS = 30
 _busy = Lock()
 
 
@@ -26,7 +28,7 @@ def ask_qwen(evidence):
                        'claims. Return a supplied citation ID and lens "expectations", or both null.')},
                                 {'role': 'user', 'content': json.dumps(evidence, ensure_ascii=False)}]}
         request = Request(URL, data=json.dumps(payload).encode(), headers={'Content-Type': 'application/json'})
-        with build_opener(ProxyHandler({}), NoRedirect()).open(request, timeout=10) as reply:
+        with build_opener(ProxyHandler({}), NoRedirect()).open(request, timeout=TIMEOUT_SECONDS) as reply:
             data = json.loads(reply.read(16_385))
         if data['model'] == MODEL:
             return json.loads(data['message']['content'])
