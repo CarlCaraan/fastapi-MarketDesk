@@ -76,9 +76,6 @@ def _classify(daily, pattern, excerpts, checklist, momentum, direct_tone, *, tim
     if daily['status'] != 'available':
         reason = {'limited': 'short_history', 'incomplete': 'daily_incomplete'}.get(daily['status'], 'daily_unavailable')
         return {'label': 'insufficient_data', 'reason': reason, 'score': None}
-    unavailable = {'label': 'unavailable', 'reason': 'model_unavailable', 'score': None}
-    if timeout <= 0:
-        return unavailable
     relation = daily['relation']
     direction = 'bullish' if relation == 'above' else 'bearish' if relation == 'below' else None
     confirmed = direction if daily['volume_meets_threshold'] is True else None
@@ -87,6 +84,23 @@ def _classify(daily, pattern, excerpts, checklist, momentum, direct_tone, *, tim
                       and pattern.get('category') != momentum_side)
     lean = momentum_side if direction in (None, momentum_side) and not visual_opposes else None
     support = confirmed or lean
+    if not support:
+        # Without daily support, every model answer ends as Mixed, so skip the model call.
+        if momentum_side and direction not in (None, momentum_side):
+            cause = 'opposing_range'
+        elif momentum_side and visual_opposes:
+            cause = 'opposing_visual'
+        elif direction:
+            cause = 'range_without_volume'
+        elif momentum is None:
+            cause = 'momentum_unavailable'
+        else:
+            cause = 'momentum_below_threshold'
+        return {'label': 'mixed', 'reason': 'direction_unconfirmed', 'score': None,
+                'mixed_detail': {'cause': cause, 'direction': momentum_side, 'model_choice': None, 'confirmed_range': False}}
+    unavailable = {'label': 'unavailable', 'reason': 'model_unavailable', 'score': None}
+    if timeout <= 0:
+        return unavailable
     # Ipadala lang ang checked facts; huwag ipadala ang screenshot o free-text visual reasoning.
     state = {'daily': {key: daily[key] for key in ('session_date', 'close', 'prior_sessions', 'prior_high', 'prior_low',
                                                    'relation', 'relative_volume', 'volume_meets_threshold')},
@@ -102,20 +116,9 @@ def _classify(daily, pattern, excerpts, checklist, momentum, direct_tone, *, tim
             or not isclose(sum(scores.values()), 1, abs_tol=.002) or scores[label] < max(scores.values())):
         return unavailable
     if label == 'mixed' or label != support:
-        if support:
-            cause = 'model_mixed' if label == 'mixed' else 'model_disagrees'
-        elif momentum_side and direction not in (None, momentum_side):
-            cause = 'opposing_range'
-        elif momentum_side and visual_opposes:
-            cause = 'opposing_visual'
-        elif direction:
-            cause = 'range_without_volume'
-        elif momentum is None:
-            cause = 'momentum_unavailable'
-        else:
-            cause = 'momentum_below_threshold'
+        cause = 'model_mixed' if label == 'mixed' else 'model_disagrees'
         return {'label': 'mixed', 'reason': 'model_choice' if label == 'mixed' else 'direction_unconfirmed', 'score': None,
-                'mixed_detail': {'cause': cause, 'direction': support or momentum_side, 'model_choice': label,
+                'mixed_detail': {'cause': cause, 'direction': support, 'model_choice': label,
                                  'confirmed_range': confirmed is not None}}
     return {'label': label, 'reason': 'model_choice' if label == confirmed else 'momentum_lean',
             'score': round(scores[label] * 100, 1)}

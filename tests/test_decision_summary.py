@@ -45,6 +45,7 @@ class DecisionTests(unittest.TestCase):
             ('inside', 20.03, None, 'mixed', 'model_mixed'),
             ('inside', 20.03, None, 'bearish', 'model_disagrees'),
             ('inside', .2, None, 'mixed', 'momentum_below_threshold'),
+            ('inside', None, None, 'mixed', 'momentum_unavailable'),
             ('above', .2, None, 'mixed', 'range_without_volume'),
         ]
         for relation, momentum, pattern, model_choice, reason in examples:
@@ -54,10 +55,21 @@ class DecisionTests(unittest.TestCase):
                 ask.return_value = {'type': 'choice', 'choice': model_choice, 'probabilities': scores}
                 result = summarize_decision({**DAILY, 'relation': relation, 'volume_meets_threshold': False,
                                              'five_session_return_pct': momentum}, pattern, [], timeout=30)
-                self.assertEqual(result['label'], 'mixed')
-                self.assertIsNone(result['score'])
-                self.assertEqual(result['mixed_detail'], {'cause': reason, 'direction': 'bullish' if momentum >= 1 else None,
-                                                          'model_choice': model_choice, 'confirmed_range': False})
+                asked = reason in ('model_mixed', 'model_disagrees')
+                self.assertEqual(ask.call_count, int(asked))
+                self.assertEqual(decision_fields(result),
+                                 ('mixed', 'model_choice' if model_choice == 'mixed' and asked else 'direction_unconfirmed', None))
+                self.assertEqual(result['mixed_detail'], {'cause': reason, 'direction': 'bullish' if (momentum or 0) >= 1 else None,
+                                                          'model_choice': model_choice if asked else None, 'confirmed_range': False})
+
+    def test_no_time_left_is_mixed_without_direction_but_unavailable_with_one(self):
+        from app.modules.research.models.decision_summary import summarize_decision
+        for momentum, expected in [(.2, ('mixed', 'direction_unconfirmed', None)), (3.2, ('unavailable', 'model_unavailable', None))]:
+            with self.subTest(momentum=momentum), patch('app.modules.research.models.decision_summary.ask_nimble') as ask:
+                result = summarize_decision({**DAILY, 'relation': 'inside', 'volume_meets_threshold': False,
+                                             'five_session_return_pct': momentum}, None, [], timeout=0)
+            ask.assert_not_called()
+            self.assertEqual(decision_fields(result), expected)
 
     def test_inside_range_can_have_a_directional_lean_without_confirming_a_break(self):
         from app.modules.research.models.decision_summary import summarize_decision
