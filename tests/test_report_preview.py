@@ -90,6 +90,28 @@ class ReportPreviewTests(unittest.TestCase):
         self.assertEqual(reports[0].trades[0].status, 'possible_duplicate')
         self.assertEqual(reports[2].trades[0].status, 'possible_duplicate')
 
+    def test_rescan_extracts_only_new_or_changed_pdfs_and_retries_failures(self):
+        from app.modules.reports import preview
+        with tempfile.TemporaryDirectory() as folder, patch.object(preview, '_page_texts', {}), \
+                patch.object(preview, 'read_pages', return_value=TRADES) as read:
+            path = Path(folder)
+            (path / 'a.pdf').write_bytes(b'first')
+            first = preview.scan_reports(path)
+            self.assertEqual(preview.scan_reports(path), first)
+            self.assertEqual(read.call_count, 1)
+            (path / 'a.pdf').rename(path / 'renamed.pdf')
+            self.assertEqual(preview.scan_reports(path).reports[0].filename, 'renamed.pdf')
+            self.assertEqual(read.call_count, 1)
+            (path / 'renamed.pdf').write_bytes(b'changed')
+            preview.scan_reports(path)
+            self.assertEqual(read.call_count, 2)
+            self.assertEqual(len(preview._page_texts), 1)  # The old version's text is gone.
+            (path / 'renamed.pdf').write_bytes(b'broken')
+            read.side_effect = ValueError
+            self.assertTrue(preview.scan_reports(path).reports[0].warnings)
+            read.side_effect = None
+            self.assertEqual(len(preview.scan_reports(path).reports[0].trades), 1)
+
     def test_scan_includes_every_pdf_regardless_of_filename_or_extension_case(self):
         from app.modules.reports.preview import scan_reports
         with tempfile.TemporaryDirectory() as folder:

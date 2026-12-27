@@ -32,6 +32,9 @@ SYMBOL = re.compile(r'SYMBOL:\s*([A-Z0-9][A-Z0-9.\-]{0,14})')
 # Bound how much is read and parsed per PDF.
 MAX_BYTES = 5 * 1024 * 1024
 MAX_PAGES = 35
+# Page text from the last scan, by file hash, so Import does not extract it again.
+# In memory only: it holds private trade data and resets when the API restarts.
+_page_texts: dict[bytes, list[str]] = {}
 
 
 class TradePreview(BaseModel):
@@ -189,6 +192,7 @@ def read_pages(data: bytes) -> list[str]:
 
 def scan_reports(folder: Path) -> PreviewResult:
     """Scan local PDF files and check for duplicates within this scan only."""
+    global _page_texts
     result = PreviewResult()
     if not folder.exists():
         return result
@@ -197,6 +201,7 @@ def scan_reports(folder: Path) -> PreviewResult:
         key=lambda p: (p.name.casefold(), p.name),
     )
     seen: set[bytes] = set()
+    texts: dict[bytes, list[str]] = {}
     orders: dict[str, list[TradePreview]] = {}
     for path in files:
         report = ReportPreview(filename=path.name)
@@ -213,7 +218,11 @@ def scan_reports(folder: Path) -> PreviewResult:
                     report.warnings.append('Duplicate file skipped (identical PDF bytes).')
                 else:
                     seen.add(digest)
-                    report = parse_pages(read_pages(data))
+                    pages = _page_texts.get(digest)
+                    if pages is None:
+                        pages = read_pages(data)
+                    texts[digest] = pages
+                    report = parse_pages(pages)
                     report.filename = path.name
                     for trade in report.trades:
                         orders.setdefault(trade.order_id.lower(), []).append(trade)
@@ -221,6 +230,7 @@ def scan_reports(folder: Path) -> PreviewResult:
             # PDF decoder errors can contain document data; do not return or log them here.
             report.warnings.append('PDF could not be read (invalid, locked, or over the page limit).')
         result.reports.append(report)
+    _page_texts = texts  # Drop text for files no longer in the folder.
     # Different PDFs may still contain the same order. Keep both rows visible,
     # and do not replace an existing Needs review status with a duplicate flag.
     for trades in orders.values():
