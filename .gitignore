@@ -7,6 +7,7 @@ __pycache__/
 /sec-contact.local.json
 /.sec-contact-*.tmp
 /local_reports/
+/local_backups/
 *.pdf
 
 # Local project documentation

@@ -1,0 +1,1922 @@
+[
+ {
+  "name": "first sync adds what only the other side has, and asks",
+  "input": {
+   "device": "phone",
+   "book": {},
+   "now": {
+    "expense/x": {
+     "start_date": "2027-01-01",
+     "description": "Rent",
+     "amount": "5",
+     "category": "Bills",
+     "repeat": "none",
+     "end_date": null
+    }
+   },
+   "others": [
+    {
+     "device": "web",
+     "records": {
+      "expense/y": {
+       "value": {
+        "start_date": "2027-01-01",
+        "description": "Rent",
+        "amount": "7",
+        "category": "Bills",
+        "repeat": "none",
+        "end_date": null
+       },
+       "versions": {
+        "web": 1
+       }
+      }
+     }
+    }
+   ],
+   "choices": {}
+  },
+  "expect": {
+   "changes": {
+    "expense/y": {
+     "start_date": "2027-01-01",
+     "description": "Rent",
+     "amount": "7",
+     "category": "Bills",
+     "repeat": "none",
+     "end_date": null
+    }
+   },
+   "conflicts": [],
+   "duplicates": [],
+   "differing_trades": [],
+   "ask": true
+  }
+ },
+ {
+  "name": "it is also a first sync after a sync without another device",
+  "input": {
+   "device": "phone",
+   "book": {
+    "expense/x": {
+     "value": {
+      "start_date": "2027-01-01",
+      "description": "Rent",
+      "amount": "5",
+      "category": "Bills",
+      "repeat": "none",
+      "end_date": null
+     },
+     "versions": {
+      "phone": 1
+     }
+    }
+   },
+   "now": {
+    "expense/x": {
+     "start_date": "2027-01-01",
+     "description": "Rent",
+     "amount": "5",
+     "category": "Bills",
+     "repeat": "none",
+     "end_date": null
+    }
+   },
+   "others": [
+    {
+     "device": "web",
+     "records": {
+      "expense/y": {
+       "value": {
+        "start_date": "2027-01-01",
+        "description": "Rent",
+        "amount": "7",
+        "category": "Bills",
+        "repeat": "none",
+        "end_date": null
+       },
+       "versions": {
+        "web": 1
+       }
+      }
+     }
+    }
+   ],
+   "choices": {}
+  },
+  "expect": {
+   "changes": {
+    "expense/y": {
+     "start_date": "2027-01-01",
+     "description": "Rent",
+     "amount": "7",
+     "category": "Bills",
+     "repeat": "none",
+     "end_date": null
+    }
+   },
+   "conflicts": [],
+   "duplicates": [],
+   "differing_trades": [],
+   "ask": true
+  }
+ },
+ {
+  "name": "nothing to ask without another device",
+  "input": {
+   "device": "phone",
+   "book": {},
+   "now": {
+    "expense/x": {
+     "start_date": "2027-01-01",
+     "description": "Rent",
+     "amount": "5",
+     "category": "Bills",
+     "repeat": "none",
+     "end_date": null
+    }
+   },
+   "others": [],
+   "choices": {}
+  },
+  "expect": {
+   "changes": {},
+   "conflicts": [],
+   "duplicates": [],
+   "differing_trades": [],
+   "ask": false
+  }
+ },
+ {
+  "name": "the same record on both sides is no change",
+  "input": {
+   "device": "phone",
+   "book": {},
+   "now": {
+    "expense/x": {
+     "start_date": "2027-01-01",
+     "description": "Rent",
+     "amount": "5",
+     "category": "Bills",
+     "repeat": "none",
+     "end_date": null
+    }
+   },
+   "others": [
+    {
+     "device": "web",
+     "records": {
+      "expense/x": {
+       "value": {
+        "start_date": "2027-01-01",
+        "description": "Rent",
+        "amount": "5",
+        "category": "Bills",
+        "repeat": "none",
+        "end_date": null
+       },
+       "versions": {
+        "web": 1
+       }
+      }
+     }
+    }
+   ],
+   "choices": {}
+  },
+  "expect": {
+   "changes": {},
+   "conflicts": [],
+   "duplicates": [],
+   "differing_trades": [],
+   "ask": false
+  }
+ },
+ {
+  "name": "100.00 and 100 are the same amount",
+  "input": {
+   "device": "phone",
+   "book": {},
+   "now": {
+    "expense/x": {
+     "start_date": "2027-01-01",
+     "description": "Rent",
+     "amount": "100",
+     "category": "Bills",
+     "repeat": "none",
+     "end_date": null
+    }
+   },
+   "others": [
+    {
+     "device": "web",
+     "records": {
+      "expense/x": {
+       "value": {
+        "start_date": "2027-01-01",
+        "description": "Rent",
+        "amount": "100.00",
+        "category": "Bills",
+        "repeat": "none",
+        "end_date": null
+       },
+       "versions": {
+        "web": 1
+       }
+      }
+     }
+    }
+   ],
+   "choices": {}
+  },
+  "expect": {
+   "changes": {},
+   "conflicts": [],
+   "duplicates": [],
+   "differing_trades": [],
+   "ask": false
+  }
+ },
+ {
+  "name": "the other side changed it",
+  "input": {
+   "device": "phone",
+   "book": {
+    "expense/x": {
+     "value": {
+      "start_date": "2027-01-01",
+      "description": "Rent",
+      "amount": "5",
+      "category": "Bills",
+      "repeat": "none",
+      "end_date": null
+     },
+     "versions": {
+      "phone": 1,
+      "web": 1
+     }
+    }
+   },
+   "now": {
+    "expense/x": {
+     "start_date": "2027-01-01",
+     "description": "Rent",
+     "amount": "5",
+     "category": "Bills",
+     "repeat": "none",
+     "end_date": null
+    }
+   },
+   "others": [
+    {
+     "device": "web",
+     "records": {
+      "expense/x": {
+       "value": {
+        "start_date": "2027-01-01",
+        "description": "Rent",
+        "amount": "6",
+        "category": "Bills",
+        "repeat": "none",
+        "end_date": null
+       },
+       "versions": {
+        "phone": 1,
+        "web": 2
+       }
+      }
+     }
+    }
+   ],
+   "choices": {}
+  },
+  "expect": {
+   "changes": {
+    "expense/x": {
+     "start_date": "2027-01-01",
+     "description": "Rent",
+     "amount": "6",
+     "category": "Bills",
+     "repeat": "none",
+     "end_date": null
+    }
+   },
+   "conflicts": [],
+   "duplicates": [],
+   "differing_trades": [],
+   "ask": false
+  }
+ },
+ {
+  "name": "the other side deleted it",
+  "input": {
+   "device": "phone",
+   "book": {
+    "expense/x": {
+     "value": {
+      "start_date": "2027-01-01",
+      "description": "Rent",
+      "amount": "5",
+      "category": "Bills",
+      "repeat": "none",
+      "end_date": null
+     },
+     "versions": {
+      "phone": 1,
+      "web": 1
+     }
+    }
+   },
+   "now": {
+    "expense/x": {
+     "start_date": "2027-01-01",
+     "description": "Rent",
+     "amount": "5",
+     "category": "Bills",
+     "repeat": "none",
+     "end_date": null
+    }
+   },
+   "others": [
+    {
+     "device": "web",
+     "records": {
+      "expense/x": {
+       "value": null,
+       "versions": {
+        "phone": 1,
+        "web": 2
+       }
+      }
+     }
+    }
+   ],
+   "choices": {}
+  },
+  "expect": {
+   "changes": {
+    "expense/x": null
+   },
+   "conflicts": [],
+   "duplicates": [],
+   "differing_trades": [],
+   "ask": false
+  }
+ },
+ {
+  "name": "an older file of the other side changes nothing",
+  "input": {
+   "device": "phone",
+   "book": {
+    "expense/x": {
+     "value": {
+      "start_date": "2027-01-01",
+      "description": "Rent",
+      "amount": "5",
+      "category": "Bills",
+      "repeat": "none",
+      "end_date": null
+     },
+     "versions": {
+      "phone": 1,
+      "web": 1
+     }
+    }
+   },
+   "now": {
+    "expense/x": {
+     "start_date": "2027-01-01",
+     "description": "Rent",
+     "amount": "6",
+     "category": "Bills",
+     "repeat": "none",
+     "end_date": null
+    }
+   },
+   "others": [
+    {
+     "device": "web",
+     "records": {
+      "expense/x": {
+       "value": {
+        "start_date": "2027-01-01",
+        "description": "Rent",
+        "amount": "5",
+        "category": "Bills",
+        "repeat": "none",
+        "end_date": null
+       },
+       "versions": {
+        "phone": 1,
+        "web": 1
+       }
+      }
+     }
+    }
+   ],
+   "choices": {}
+  },
+  "expect": {
+   "changes": {},
+   "conflicts": [],
+   "duplicates": [],
+   "differing_trades": [],
+   "ask": false
+  }
+ },
+ {
+  "name": "a record that was deleted here stays deleted",
+  "input": {
+   "device": "phone",
+   "book": {
+    "expense/x": {
+     "value": {
+      "start_date": "2027-01-01",
+      "description": "Rent",
+      "amount": "5",
+      "category": "Bills",
+      "repeat": "none",
+      "end_date": null
+     },
+     "versions": {
+      "phone": 1,
+      "web": 1
+     }
+    }
+   },
+   "now": {},
+   "others": [
+    {
+     "device": "web",
+     "records": {
+      "expense/x": {
+       "value": {
+        "start_date": "2027-01-01",
+        "description": "Rent",
+        "amount": "5",
+        "category": "Bills",
+        "repeat": "none",
+        "end_date": null
+       },
+       "versions": {
+        "phone": 1,
+        "web": 1
+       }
+      }
+     }
+    }
+   ],
+   "choices": {}
+  },
+  "expect": {
+   "changes": {},
+   "conflicts": [],
+   "duplicates": [],
+   "differing_trades": [],
+   "ask": false
+  }
+ },
+ {
+  "name": "both changed it",
+  "input": {
+   "device": "phone",
+   "book": {
+    "expense/x": {
+     "value": {
+      "start_date": "2027-01-01",
+      "description": "Rent",
+      "amount": "5",
+      "category": "Bills",
+      "repeat": "none",
+      "end_date": null
+     },
+     "versions": {
+      "phone": 1,
+      "web": 1
+     }
+    }
+   },
+   "now": {
+    "expense/x": {
+     "start_date": "2027-01-01",
+     "description": "Rent",
+     "amount": "6",
+     "category": "Bills",
+     "repeat": "none",
+     "end_date": null
+    }
+   },
+   "others": [
+    {
+     "device": "web",
+     "records": {
+      "expense/x": {
+       "value": {
+        "start_date": "2027-01-01",
+        "description": "Rent",
+        "amount": "7",
+        "category": "Bills",
+        "repeat": "none",
+        "end_date": null
+       },
+       "versions": {
+        "phone": 1,
+        "web": 2
+       }
+      }
+     }
+    }
+   ],
+   "choices": {}
+  },
+  "expect": {
+   "changes": {},
+   "conflicts": [
+    {
+     "key": "expense/x",
+     "device": "web",
+     "mine": {
+      "start_date": "2027-01-01",
+      "description": "Rent",
+      "amount": "6",
+      "category": "Bills",
+      "repeat": "none",
+      "end_date": null
+     },
+     "theirs": {
+      "start_date": "2027-01-01",
+      "description": "Rent",
+      "amount": "7",
+      "category": "Bills",
+      "repeat": "none",
+      "end_date": null
+     }
+    }
+   ],
+   "duplicates": [],
+   "differing_trades": [],
+   "ask": false
+  }
+ },
+ {
+  "name": "both made the same change",
+  "input": {
+   "device": "phone",
+   "book": {
+    "expense/x": {
+     "value": {
+      "start_date": "2027-01-01",
+      "description": "Rent",
+      "amount": "5",
+      "category": "Bills",
+      "repeat": "none",
+      "end_date": null
+     },
+     "versions": {
+      "phone": 1,
+      "web": 1
+     }
+    }
+   },
+   "now": {
+    "expense/x": {
+     "start_date": "2027-01-01",
+     "description": "Rent",
+     "amount": "6",
+     "category": "Bills",
+     "repeat": "none",
+     "end_date": null
+    }
+   },
+   "others": [
+    {
+     "device": "web",
+     "records": {
+      "expense/x": {
+       "value": {
+        "start_date": "2027-01-01",
+        "description": "Rent",
+        "amount": "6",
+        "category": "Bills",
+        "repeat": "none",
+        "end_date": null
+       },
+       "versions": {
+        "phone": 1,
+        "web": 2
+       }
+      }
+     }
+    }
+   ],
+   "choices": {}
+  },
+  "expect": {
+   "changes": {},
+   "conflicts": [],
+   "duplicates": [],
+   "differing_trades": [],
+   "ask": false
+  }
+ },
+ {
+  "name": "both deleted it",
+  "input": {
+   "device": "phone",
+   "book": {
+    "expense/x": {
+     "value": {
+      "start_date": "2027-01-01",
+      "description": "Rent",
+      "amount": "5",
+      "category": "Bills",
+      "repeat": "none",
+      "end_date": null
+     },
+     "versions": {
+      "phone": 1,
+      "web": 1
+     }
+    }
+   },
+   "now": {},
+   "others": [
+    {
+     "device": "web",
+     "records": {
+      "expense/x": {
+       "value": null,
+       "versions": {
+        "phone": 1,
+        "web": 2
+       }
+      }
+     }
+    }
+   ],
+   "choices": {}
+  },
+  "expect": {
+   "changes": {},
+   "conflicts": [],
+   "duplicates": [],
+   "differing_trades": [],
+   "ask": false
+  }
+ },
+ {
+  "name": "deleted here and changed there",
+  "input": {
+   "device": "phone",
+   "book": {
+    "expense/x": {
+     "value": {
+      "start_date": "2027-01-01",
+      "description": "Rent",
+      "amount": "5",
+      "category": "Bills",
+      "repeat": "none",
+      "end_date": null
+     },
+     "versions": {
+      "phone": 1,
+      "web": 1
+     }
+    }
+   },
+   "now": {},
+   "others": [
+    {
+     "device": "web",
+     "records": {
+      "expense/x": {
+       "value": {
+        "start_date": "2027-01-01",
+        "description": "Rent",
+        "amount": "7",
+        "category": "Bills",
+        "repeat": "none",
+        "end_date": null
+       },
+       "versions": {
+        "phone": 1,
+        "web": 2
+       }
+      }
+     }
+    }
+   ],
+   "choices": {}
+  },
+  "expect": {
+   "changes": {},
+   "conflicts": [
+    {
+     "key": "expense/x",
+     "device": "web",
+     "mine": null,
+     "theirs": {
+      "start_date": "2027-01-01",
+      "description": "Rent",
+      "amount": "7",
+      "category": "Bills",
+      "repeat": "none",
+      "end_date": null
+     }
+    }
+   ],
+   "duplicates": [],
+   "differing_trades": [],
+   "ask": false
+  }
+ },
+ {
+  "name": "changed here and deleted there",
+  "input": {
+   "device": "phone",
+   "book": {
+    "expense/x": {
+     "value": {
+      "start_date": "2027-01-01",
+      "description": "Rent",
+      "amount": "5",
+      "category": "Bills",
+      "repeat": "none",
+      "end_date": null
+     },
+     "versions": {
+      "phone": 1,
+      "web": 1
+     }
+    }
+   },
+   "now": {
+    "expense/x": {
+     "start_date": "2027-01-01",
+     "description": "Rent",
+     "amount": "6",
+     "category": "Bills",
+     "repeat": "none",
+     "end_date": null
+    }
+   },
+   "others": [
+    {
+     "device": "web",
+     "records": {
+      "expense/x": {
+       "value": null,
+       "versions": {
+        "phone": 1,
+        "web": 2
+       }
+      }
+     }
+    }
+   ],
+   "choices": {}
+  },
+  "expect": {
+   "changes": {},
+   "conflicts": [
+    {
+     "key": "expense/x",
+     "device": "web",
+     "mine": {
+      "start_date": "2027-01-01",
+      "description": "Rent",
+      "amount": "6",
+      "category": "Bills",
+      "repeat": "none",
+      "end_date": null
+     },
+     "theirs": null
+    }
+   ],
+   "duplicates": [],
+   "differing_trades": [],
+   "ask": false
+  }
+ },
+ {
+  "name": "the person takes the other one",
+  "input": {
+   "device": "phone",
+   "book": {
+    "expense/x": {
+     "value": {
+      "start_date": "2027-01-01",
+      "description": "Rent",
+      "amount": "5",
+      "category": "Bills",
+      "repeat": "none",
+      "end_date": null
+     },
+     "versions": {
+      "phone": 1,
+      "web": 1
+     }
+    }
+   },
+   "now": {
+    "expense/x": {
+     "start_date": "2027-01-01",
+     "description": "Rent",
+     "amount": "6",
+     "category": "Bills",
+     "repeat": "none",
+     "end_date": null
+    }
+   },
+   "others": [
+    {
+     "device": "web",
+     "records": {
+      "expense/x": {
+       "value": {
+        "start_date": "2027-01-01",
+        "description": "Rent",
+        "amount": "7",
+        "category": "Bills",
+        "repeat": "none",
+        "end_date": null
+       },
+       "versions": {
+        "phone": 1,
+        "web": 2
+       }
+      }
+     }
+    }
+   ],
+   "choices": {
+    "expense/x": [
+     {
+      "take": "theirs",
+      "mine": {
+       "start_date": "2027-01-01",
+       "description": "Rent",
+       "amount": "6",
+       "category": "Bills",
+       "repeat": "none",
+       "end_date": null
+      },
+      "theirs": {
+       "start_date": "2027-01-01",
+       "description": "Rent",
+       "amount": "7",
+       "category": "Bills",
+       "repeat": "none",
+       "end_date": null
+      }
+     }
+    ]
+   }
+  },
+  "expect": {
+   "changes": {
+    "expense/x": {
+     "start_date": "2027-01-01",
+     "description": "Rent",
+     "amount": "7",
+     "category": "Bills",
+     "repeat": "none",
+     "end_date": null
+    }
+   },
+   "conflicts": [],
+   "duplicates": [],
+   "differing_trades": [],
+   "ask": false
+  }
+ },
+ {
+  "name": "the person keeps this one",
+  "input": {
+   "device": "phone",
+   "book": {
+    "expense/x": {
+     "value": {
+      "start_date": "2027-01-01",
+      "description": "Rent",
+      "amount": "5",
+      "category": "Bills",
+      "repeat": "none",
+      "end_date": null
+     },
+     "versions": {
+      "phone": 1,
+      "web": 1
+     }
+    }
+   },
+   "now": {
+    "expense/x": {
+     "start_date": "2027-01-01",
+     "description": "Rent",
+     "amount": "6",
+     "category": "Bills",
+     "repeat": "none",
+     "end_date": null
+    }
+   },
+   "others": [
+    {
+     "device": "web",
+     "records": {
+      "expense/x": {
+       "value": {
+        "start_date": "2027-01-01",
+        "description": "Rent",
+        "amount": "7",
+        "category": "Bills",
+        "repeat": "none",
+        "end_date": null
+       },
+       "versions": {
+        "phone": 1,
+        "web": 2
+       }
+      }
+     }
+    }
+   ],
+   "choices": {
+    "expense/x": [
+     {
+      "take": "mine",
+      "mine": {
+       "start_date": "2027-01-01",
+       "description": "Rent",
+       "amount": "6",
+       "category": "Bills",
+       "repeat": "none",
+       "end_date": null
+      },
+      "theirs": {
+       "start_date": "2027-01-01",
+       "description": "Rent",
+       "amount": "7",
+       "category": "Bills",
+       "repeat": "none",
+       "end_date": null
+      }
+     }
+    ]
+   }
+  },
+  "expect": {
+   "changes": {},
+   "conflicts": [],
+   "duplicates": [],
+   "differing_trades": [],
+   "ask": false
+  }
+ },
+ {
+  "name": "an answer about something that changed since is asked again",
+  "input": {
+   "device": "phone",
+   "book": {
+    "expense/x": {
+     "value": {
+      "start_date": "2027-01-01",
+      "description": "Rent",
+      "amount": "5",
+      "category": "Bills",
+      "repeat": "none",
+      "end_date": null
+     },
+     "versions": {
+      "phone": 1,
+      "web": 1
+     }
+    }
+   },
+   "now": {
+    "expense/x": {
+     "start_date": "2027-01-01",
+     "description": "Rent",
+     "amount": "6",
+     "category": "Bills",
+     "repeat": "none",
+     "end_date": null
+    }
+   },
+   "others": [
+    {
+     "device": "web",
+     "records": {
+      "expense/x": {
+       "value": {
+        "start_date": "2027-01-01",
+        "description": "Rent",
+        "amount": "8",
+        "category": "Bills",
+        "repeat": "none",
+        "end_date": null
+       },
+       "versions": {
+        "phone": 1,
+        "web": 3
+       }
+      }
+     }
+    }
+   ],
+   "choices": {
+    "expense/x": [
+     {
+      "take": "theirs",
+      "mine": {
+       "start_date": "2027-01-01",
+       "description": "Rent",
+       "amount": "6",
+       "category": "Bills",
+       "repeat": "none",
+       "end_date": null
+      },
+      "theirs": {
+       "start_date": "2027-01-01",
+       "description": "Rent",
+       "amount": "7",
+       "category": "Bills",
+       "repeat": "none",
+       "end_date": null
+      }
+     }
+    ]
+   }
+  },
+  "expect": {
+   "changes": {},
+   "conflicts": [
+    {
+     "key": "expense/x",
+     "device": "web",
+     "mine": {
+      "start_date": "2027-01-01",
+      "description": "Rent",
+      "amount": "6",
+      "category": "Bills",
+      "repeat": "none",
+      "end_date": null
+     },
+     "theirs": {
+      "start_date": "2027-01-01",
+      "description": "Rent",
+      "amount": "8",
+      "category": "Bills",
+      "repeat": "none",
+      "end_date": null
+     }
+    }
+   ],
+   "duplicates": [],
+   "differing_trades": [],
+   "ask": false
+  }
+ },
+ {
+  "name": "other records still sync next to a conflict",
+  "input": {
+   "device": "phone",
+   "book": {
+    "expense/x": {
+     "value": {
+      "start_date": "2027-01-01",
+      "description": "Rent",
+      "amount": "5",
+      "category": "Bills",
+      "repeat": "none",
+      "end_date": null
+     },
+     "versions": {
+      "phone": 1,
+      "web": 1
+     }
+    }
+   },
+   "now": {
+    "expense/x": {
+     "start_date": "2027-01-01",
+     "description": "Rent",
+     "amount": "6",
+     "category": "Bills",
+     "repeat": "none",
+     "end_date": null
+    }
+   },
+   "others": [
+    {
+     "device": "web",
+     "records": {
+      "expense/x": {
+       "value": {
+        "start_date": "2027-01-01",
+        "description": "Rent",
+        "amount": "7",
+        "category": "Bills",
+        "repeat": "none",
+        "end_date": null
+       },
+       "versions": {
+        "phone": 1,
+        "web": 2
+       }
+      },
+      "expense/y": {
+       "value": {
+        "start_date": "2027-01-01",
+        "description": "Rent",
+        "amount": "1",
+        "category": "Bills",
+        "repeat": "none",
+        "end_date": null
+       },
+       "versions": {
+        "web": 1
+       }
+      }
+     }
+    }
+   ],
+   "choices": {}
+  },
+  "expect": {
+   "changes": {
+    "expense/y": {
+     "start_date": "2027-01-01",
+     "description": "Rent",
+     "amount": "1",
+     "category": "Bills",
+     "repeat": "none",
+     "end_date": null
+    }
+   },
+   "conflicts": [
+    {
+     "key": "expense/x",
+     "device": "web",
+     "mine": {
+      "start_date": "2027-01-01",
+      "description": "Rent",
+      "amount": "6",
+      "category": "Bills",
+      "repeat": "none",
+      "end_date": null
+     },
+     "theirs": {
+      "start_date": "2027-01-01",
+      "description": "Rent",
+      "amount": "7",
+      "category": "Bills",
+      "repeat": "none",
+      "end_date": null
+     }
+    }
+   ],
+   "duplicates": [],
+   "differing_trades": [],
+   "ask": false
+  }
+ },
+ {
+  "name": "the same deposit typed twice",
+  "input": {
+   "device": "phone",
+   "book": {},
+   "now": {
+    "deposit/b": {
+     "date": "2026-12-01",
+     "amount_php": "1000",
+     "usd_php": "57.1",
+     "fx_date": "2026-12-01",
+     "amount_usd": "17.51"
+    }
+   },
+   "others": [
+    {
+     "device": "web",
+     "records": {
+      "deposit/a": {
+       "value": {
+        "date": "2026-12-01",
+        "amount_php": "1000.00",
+        "usd_php": "57.1",
+        "fx_date": "2026-12-01",
+        "amount_usd": "17.5"
+       },
+       "versions": {
+        "web": 1
+       }
+      }
+     }
+    }
+   ],
+   "choices": {}
+  },
+  "expect": {
+   "changes": {},
+   "conflicts": [],
+   "duplicates": [
+    {
+     "device": "web",
+     "mine": "deposit/b",
+     "theirs": "deposit/a"
+    }
+   ],
+   "differing_trades": [],
+   "ask": false
+  }
+ },
+ {
+  "name": "it is one deposit",
+  "input": {
+   "device": "phone",
+   "book": {},
+   "now": {
+    "deposit/b": {
+     "date": "2026-12-01",
+     "amount_php": "1000",
+     "usd_php": "57.1",
+     "fx_date": "2026-12-01",
+     "amount_usd": "17.5"
+    }
+   },
+   "others": [
+    {
+     "device": "web",
+     "records": {
+      "deposit/a": {
+       "value": {
+        "date": "2026-12-01",
+        "amount_php": "1000",
+        "usd_php": "57.1",
+        "fx_date": "2026-12-01",
+        "amount_usd": "17.5"
+       },
+       "versions": {
+        "web": 1
+       }
+      }
+     }
+    }
+   ],
+   "choices": {
+    "deposit/b": [
+     {
+      "take": "same",
+      "with": "deposit/a"
+     }
+    ]
+   }
+  },
+  "expect": {
+   "changes": {
+    "deposit/a": {
+     "date": "2026-12-01",
+     "amount_php": "1000",
+     "usd_php": "57.1",
+     "fx_date": "2026-12-01",
+     "amount_usd": "17.5"
+    },
+    "deposit/b": null
+   },
+   "conflicts": [],
+   "duplicates": [],
+   "differing_trades": [],
+   "ask": true
+  }
+ },
+ {
+  "name": "it is one deposit, and the kept one is here",
+  "input": {
+   "device": "phone",
+   "book": {},
+   "now": {
+    "deposit/a": {
+     "date": "2026-12-01",
+     "amount_php": "1000",
+     "usd_php": "57.1",
+     "fx_date": "2026-12-01",
+     "amount_usd": "17.5"
+    }
+   },
+   "others": [
+    {
+     "device": "web",
+     "records": {
+      "deposit/b": {
+       "value": {
+        "date": "2026-12-01",
+        "amount_php": "1000",
+        "usd_php": "57.1",
+        "fx_date": "2026-12-01",
+        "amount_usd": "17.5"
+       },
+       "versions": {
+        "web": 1
+       }
+      }
+     }
+    }
+   ],
+   "choices": {
+    "deposit/a": [
+     {
+      "take": "same",
+      "with": "deposit/b"
+     }
+    ]
+   }
+  },
+  "expect": {
+   "changes": {},
+   "conflicts": [],
+   "duplicates": [],
+   "differing_trades": [],
+   "ask": false
+  }
+ },
+ {
+  "name": "they are two deposits",
+  "input": {
+   "device": "phone",
+   "book": {},
+   "now": {
+    "deposit/b": {
+     "date": "2026-12-01",
+     "amount_php": "1000",
+     "usd_php": "57.1",
+     "fx_date": "2026-12-01",
+     "amount_usd": "17.5"
+    }
+   },
+   "others": [
+    {
+     "device": "web",
+     "records": {
+      "deposit/a": {
+       "value": {
+        "date": "2026-12-01",
+        "amount_php": "1000",
+        "usd_php": "57.1",
+        "fx_date": "2026-12-01",
+        "amount_usd": "17.5"
+       },
+       "versions": {
+        "web": 1
+       }
+      }
+     }
+    }
+   ],
+   "choices": {
+    "deposit/b": [
+     {
+      "take": "both",
+      "with": "deposit/a"
+     }
+    ]
+   }
+  },
+  "expect": {
+   "changes": {
+    "deposit/a": {
+     "date": "2026-12-01",
+     "amount_php": "1000",
+     "usd_php": "57.1",
+     "fx_date": "2026-12-01",
+     "amount_usd": "17.5"
+    }
+   },
+   "conflicts": [],
+   "duplicates": [],
+   "differing_trades": [],
+   "ask": true
+  }
+ },
+ {
+  "name": "two equal expenses on one side are no question",
+  "input": {
+   "device": "phone",
+   "book": {},
+   "now": {
+    "expense/x": {
+     "start_date": "2027-01-01",
+     "description": "Rent",
+     "amount": "5",
+     "category": "Bills",
+     "repeat": "none",
+     "end_date": null
+    },
+    "expense/y": {
+     "start_date": "2027-01-01",
+     "description": "Rent",
+     "amount": "5",
+     "category": "Bills",
+     "repeat": "none",
+     "end_date": null
+    }
+   },
+   "others": [
+    {
+     "device": "web",
+     "records": {
+      "expense/x": {
+       "value": {
+        "start_date": "2027-01-01",
+        "description": "Rent",
+        "amount": "5",
+        "category": "Bills",
+        "repeat": "none",
+        "end_date": null
+       },
+       "versions": {
+        "web": 1
+       }
+      },
+      "expense/y": {
+       "value": {
+        "start_date": "2027-01-01",
+        "description": "Rent",
+        "amount": "5",
+        "category": "Bills",
+        "repeat": "none",
+        "end_date": null
+       },
+       "versions": {
+        "web": 1
+       }
+      }
+     }
+    }
+   ],
+   "choices": {}
+  },
+  "expect": {
+   "changes": {},
+   "conflicts": [],
+   "duplicates": [],
+   "differing_trades": [],
+   "ask": false
+  }
+ },
+ {
+  "name": "a trade is never deleted",
+  "input": {
+   "device": "phone",
+   "book": {
+    "trade/1": {
+     "value": {
+      "symbol": "AAPL",
+      "side": "buy",
+      "trade_date": "2026-12-01",
+      "currency": "USD",
+      "quantity": "1",
+      "price": "100",
+      "fees": "0",
+      "gross": "100",
+      "net": "-100"
+     },
+     "versions": {
+      "phone": 1,
+      "web": 1
+     }
+    }
+   },
+   "now": {},
+   "others": [
+    {
+     "device": "web",
+     "records": {
+      "trade/1": {
+       "value": null,
+       "versions": {
+        "phone": 1,
+        "web": 2
+       }
+      }
+     }
+    }
+   ],
+   "choices": {}
+  },
+  "expect": {
+   "changes": {
+    "trade/1": {
+     "symbol": "AAPL",
+     "side": "buy",
+     "trade_date": "2026-12-01",
+     "currency": "USD",
+     "quantity": "1",
+     "price": "100",
+     "fees": "0",
+     "gross": "100",
+     "net": "-100"
+    }
+   },
+   "conflicts": [],
+   "duplicates": [],
+   "differing_trades": [],
+   "ask": false
+  }
+ },
+ {
+  "name": "the same order with another price is reported",
+  "input": {
+   "device": "phone",
+   "book": {
+    "trade/1": {
+     "value": {
+      "symbol": "AAPL",
+      "side": "buy",
+      "trade_date": "2026-12-01",
+      "currency": "USD",
+      "quantity": "1",
+      "price": "100",
+      "fees": "0",
+      "gross": "100",
+      "net": "-100"
+     },
+     "versions": {
+      "phone": 1
+     }
+    }
+   },
+   "now": {
+    "trade/1": {
+     "symbol": "AAPL",
+     "side": "buy",
+     "trade_date": "2026-12-01",
+     "currency": "USD",
+     "quantity": "1",
+     "price": "100",
+     "fees": "0",
+     "gross": "100",
+     "net": "-100"
+    }
+   },
+   "others": [
+    {
+     "device": "web",
+     "records": {
+      "trade/1": {
+       "value": {
+        "symbol": "AAPL",
+        "side": "buy",
+        "trade_date": "2026-12-01",
+        "currency": "USD",
+        "quantity": "1",
+        "price": "101",
+        "fees": "0",
+        "gross": "100",
+        "net": "-100"
+       },
+       "versions": {
+        "web": 1
+       }
+      }
+     }
+    }
+   ],
+   "choices": {}
+  },
+  "expect": {
+   "changes": {},
+   "conflicts": [],
+   "duplicates": [],
+   "differing_trades": [
+    "trade/1"
+   ],
+   "ask": false
+  }
+ },
+ {
+  "name": "many deleted records are asked first",
+  "input": {
+   "device": "phone",
+   "book": {
+    "expense/0": {
+     "value": {
+      "start_date": "2027-01-01",
+      "description": "expense/0",
+      "amount": "5",
+      "category": "Bills",
+      "repeat": "none",
+      "end_date": null
+     },
+     "versions": {
+      "phone": 1,
+      "web": 1
+     }
+    },
+    "expense/1": {
+     "value": {
+      "start_date": "2027-01-01",
+      "description": "expense/1",
+      "amount": "5",
+      "category": "Bills",
+      "repeat": "none",
+      "end_date": null
+     },
+     "versions": {
+      "phone": 1,
+      "web": 1
+     }
+    },
+    "expense/2": {
+     "value": {
+      "start_date": "2027-01-01",
+      "description": "expense/2",
+      "amount": "5",
+      "category": "Bills",
+      "repeat": "none",
+      "end_date": null
+     },
+     "versions": {
+      "phone": 1,
+      "web": 1
+     }
+    },
+    "expense/3": {
+     "value": {
+      "start_date": "2027-01-01",
+      "description": "expense/3",
+      "amount": "5",
+      "category": "Bills",
+      "repeat": "none",
+      "end_date": null
+     },
+     "versions": {
+      "phone": 1,
+      "web": 1
+     }
+    },
+    "expense/4": {
+     "value": {
+      "start_date": "2027-01-01",
+      "description": "expense/4",
+      "amount": "5",
+      "category": "Bills",
+      "repeat": "none",
+      "end_date": null
+     },
+     "versions": {
+      "phone": 1,
+      "web": 1
+     }
+    },
+    "expense/5": {
+     "value": {
+      "start_date": "2027-01-01",
+      "description": "expense/5",
+      "amount": "5",
+      "category": "Bills",
+      "repeat": "none",
+      "end_date": null
+     },
+     "versions": {
+      "phone": 1,
+      "web": 1
+     }
+    },
+    "expense/6": {
+     "value": {
+      "start_date": "2027-01-01",
+      "description": "expense/6",
+      "amount": "5",
+      "category": "Bills",
+      "repeat": "none",
+      "end_date": null
+     },
+     "versions": {
+      "phone": 1,
+      "web": 1
+     }
+    },
+    "expense/7": {
+     "value": {
+      "start_date": "2027-01-01",
+      "description": "expense/7",
+      "amount": "5",
+      "category": "Bills",
+      "repeat": "none",
+      "end_date": null
+     },
+     "versions": {
+      "phone": 1,
+      "web": 1
+     }
+    },
+    "expense/8": {
+     "value": {
+      "start_date": "2027-01-01",
+      "description": "expense/8",
+      "amount": "5",
+      "category": "Bills",
+      "repeat": "none",
+      "end_date": null
+     },
+     "versions": {
+      "phone": 1,
+      "web": 1
+     }
+    },
+    "expense/9": {
+     "value": {
+      "start_date": "2027-01-01",
+      "description": "expense/9",
+      "amount": "5",
+      "category": "Bills",
+      "repeat": "none",
+      "end_date": null
+     },
+     "versions": {
+      "phone": 1,
+      "web": 1
+     }
+    }
+   },
+   "now": {
+    "expense/0": {
+     "start_date": "2027-01-01",
+     "description": "expense/0",
+     "amount": "5",
+     "category": "Bills",
+     "repeat": "none",
+     "end_date": null
+    },
+    "expense/1": {
+     "start_date": "2027-01-01",
+     "description": "expense/1",
+     "amount": "5",
+     "category": "Bills",
+     "repeat": "none",
+     "end_date": null
+    },
+    "expense/2": {
+     "start_date": "2027-01-01",
+     "description": "expense/2",
+     "amount": "5",
+     "category": "Bills",
+     "repeat": "none",
+     "end_date": null
+    },
+    "expense/3": {
+     "start_date": "2027-01-01",
+     "description": "expense/3",
+     "amount": "5",
+     "category": "Bills",
+     "repeat": "none",
+     "end_date": null
+    },
+    "expense/4": {
+     "start_date": "2027-01-01",
+     "description": "expense/4",
+     "amount": "5",
+     "category": "Bills",
+     "repeat": "none",
+     "end_date": null
+    },
+    "expense/5": {
+     "start_date": "2027-01-01",
+     "description": "expense/5",
+     "amount": "5",
+     "category": "Bills",
+     "repeat": "none",
+     "end_date": null
+    },
+    "expense/6": {
+     "start_date": "2027-01-01",
+     "description": "expense/6",
+     "amount": "5",
+     "category": "Bills",
+     "repeat": "none",
+     "end_date": null
+    },
+    "expense/7": {
+     "start_date": "2027-01-01",
+     "description": "expense/7",
+     "amount": "5",
+     "category": "Bills",
+     "repeat": "none",
+     "end_date": null
+    },
+    "expense/8": {
+     "start_date": "2027-01-01",
+     "description": "expense/8",
+     "amount": "5",
+     "category": "Bills",
+     "repeat": "none",
+     "end_date": null
+    },
+    "expense/9": {
+     "start_date": "2027-01-01",
+     "description": "expense/9",
+     "amount": "5",
+     "category": "Bills",
+     "repeat": "none",
+     "end_date": null
+    }
+   },
+   "others": [
+    {
+     "device": "web",
+     "records": {
+      "expense/0": {
+       "value": null,
+       "versions": {
+        "phone": 1,
+        "web": 2
+       }
+      },
+      "expense/1": {
+       "value": null,
+       "versions": {
+        "phone": 1,
+        "web": 2
+       }
+      },
+      "expense/2": {
+       "value": null,
+       "versions": {
+        "phone": 1,
+        "web": 2
+       }
+      },
+      "expense/3": {
+       "value": null,
+       "versions": {
+        "phone": 1,
+        "web": 2
+       }
+      },
+      "expense/4": {
+       "value": null,
+       "versions": {
+        "phone": 1,
+        "web": 2
+       }
+      },
+      "expense/5": {
+       "value": null,
+       "versions": {
+        "phone": 1,
+        "web": 2
+       }
+      },
+      "expense/6": {
+       "value": null,
+       "versions": {
+        "phone": 1,
+        "web": 2
+       }
+      },
+      "expense/7": {
+       "value": null,
+       "versions": {
+        "phone": 1,
+        "web": 2
+       }
+      },
+      "expense/8": {
+       "value": null,
+       "versions": {
+        "phone": 1,
+        "web": 2
+       }
+      },
+      "expense/9": {
+       "value": null,
+       "versions": {
+        "phone": 1,
+        "web": 2
+       }
+      }
+     }
+    }
+   ],
+   "choices": {}
+  },
+  "expect": {
+   "changes": {
+    "expense/0": null,
+    "expense/1": null,
+    "expense/2": null,
+    "expense/3": null,
+    "expense/4": null,
+    "expense/5": null,
+    "expense/6": null,
+    "expense/7": null,
+    "expense/8": null,
+    "expense/9": null
+   },
+   "conflicts": [],
+   "duplicates": [],
+   "differing_trades": [],
+   "ask": true
+  }
+ }
+]

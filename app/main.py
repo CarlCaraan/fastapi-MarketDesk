@@ -17,6 +17,8 @@ from app.modules.technical_analysis.router import router as technical_analysis_r
 from app.modules.research.router import router as research_router
 from app.modules.rotation.router import router as rotation_router
 from app.modules.settings.router import router as settings_router
+from app.modules.sync.router import router as sync_router
+from app.modules.news.saved import router as saved_news_router
 
 APP_VERSION = "2.10.3"
 
@@ -36,6 +38,8 @@ app.include_router(technical_analysis_router)
 app.include_router(research_router)
 app.include_router(rotation_router)
 app.include_router(settings_router)
+app.include_router(sync_router)
+app.include_router(saved_news_router)
 
 
 @app.get("/health")
