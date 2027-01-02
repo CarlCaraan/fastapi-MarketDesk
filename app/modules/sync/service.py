@@ -11,6 +11,7 @@ from pathlib import Path
 from threading import Lock
 from uuid import uuid4
 
+from dotenv import dotenv_values
 from sqlalchemy import text
 
 from app.core import database, dpapi
@@ -19,7 +20,8 @@ from .merge import merge_records
 
 FORMAT = 1
 # A test uses `MarketMind Dev Sync`, as MarketMind Dev does.
-SYNC_FOLDER = os.environ.get('MARKETDESK_SYNC_FOLDER', 'MarketMind Sync')
+_SETTINGS = {**dotenv_values(database.ENV_FILE, interpolate=False), **os.environ}
+SYNC_FOLDER = _SETTINGS.get('MARKETDESK_SYNC_FOLDER') or 'MarketMind Sync'
 BACKUP_FOLDER = 'MarketDesk Backups'
 PHONE_FOLDER = 'MarketMind Backups'
 ENDING = '.marketmind'

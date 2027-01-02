@@ -23,6 +23,7 @@ The API for MarketDesk, a personal investing and stock research workspace.
 ![SQLAlchemy](https://img.shields.io/badge/SQLAlchemy_2-d71f00?logo=sqlalchemy&logoColor=white)
 ![Psycopg](https://img.shields.io/badge/Psycopg_3-31578a?logo=data:image/svg%2bxml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCI%2BPHBhdGggZmlsbD0iI2ZmZiIgZmlsbC1ydWxlPSJldmVub2RkIiBkPSJNMTIgMkM3IDIgMyAzLjggMyA2djEyYzAgMi4yMDAgNCA0IDkgNHM5LTEuODAwIDktNFY2YzAtMi4yMDAtNC00LTktNHptMCAyYzQuMjAwIDAgNyAxLjMwMCA3IDJzLTIuODAwIDItNyAyLTctMS4zMDAtNy0yIDIuODAwLTIgNy0yek01IDguNzAwQzYuNzAwIDkuNTAwIDkuMjAwIDEwIDEyIDEwczUuMzAwLS41IDctMS4zMDBWMTJjMCAuNy0yLjgwMCAyLTcgMnMtNy0xLjMwMC03LTJ6bTAgNkM2LjcwMCAxNS41MDAgOS4yMDAgMTYgMTIgMTZzNS4zMDAtLjUgNy0xLjMwMFYxOGMwIC43LTIuODAwIDItNyAycy03LTEuMzAwLTctMnoiLz48L3N2Zz4%3D)
 ![argon2-cffi](https://img.shields.io/badge/argon2--cffi_25-5a4a78?logo=data:image/svg%2bxml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCI%2BPHBhdGggZmlsbD0iI2ZmZiIgZmlsbC1ydWxlPSJldmVub2RkIiBkPSJNMTIgMWE2IDYgMCAwIDAtNiA2djNINHYxM2gxNlYxMGgtMlY3YTYgNiAwIDAgMC02LTZ6bTAgMi41MDBBMy41MDAgMy41MDAgMCAwIDEgMTUuNTAwIDd2M2gtN1Y3QTMuNTAwIDMuNTAwIDAgMCAxIDEyIDMuNTAwek0xMC44MDAgMTRoMi40MDB2NWgtMi40MDB6Ii8%2BPC9zdmc%2B)
+![PyNaCl](https://img.shields.io/badge/PyNaCl_1.6-35604a)
 
 **Local AI**
 
@@ -36,3 +37,7 @@ The API for MarketDesk, a personal investing and stock research workspace.
 ![Pillow](https://img.shields.io/badge/Pillow_13-3b5f7a?logo=data:image/svg%2bxml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCI%2BPHBhdGggZmlsbD0iI2ZmZiIgZmlsbC1ydWxlPSJldmVub2RkIiBkPSJNMiAzaDIwdjE4SDJ6bTIgMnYxMWw1LTUgNCA0IDItMiA1IDVWNXptMTEuNTAwIDEuNTAwYTIgMiAwIDEgMSAwIDQgMiAyIDAgMCAxIDAtNHoiLz48L3N2Zz4%3D)
 
 Tech logos from [Simple Icons](https://simpleicons.org/). Tools without a logo there have a plain symbol.
+
+## Guides
+
+- [Google Drive sync, backup and restore](docs/google-drive-sync.md)
