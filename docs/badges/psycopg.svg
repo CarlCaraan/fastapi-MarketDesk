@@ -1,6 +1,0 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="122" height="28" viewBox="0 0 122 28" role="img" aria-label="Psycopg 3.3.9">
-<title>Psycopg 3.3.9</title>
-<rect width="122" height="28" rx="5" fill="#31578A"/>
-<g transform="translate(8 6) scale(.667)" fill="#FFFFFF" fill-rule="evenodd"><path d="M12 2C7 2 3 3.8 3 6v12c0 2.200 4 4 9 4s9-1.800 9-4V6c0-2.200-4-4-9-4zm0 2c4.200 0 7 1.300 7 2s-2.800 2-7 2-7-1.300-7-2 2.800-2 7-2zM5 8.700C6.700 9.500 9.200 10 12 10s5.300-.5 7-1.300V12c0 .7-2.800 2-7 2s-7-1.300-7-2zm0 6C6.700 15.500 9.200 16 12 16s5.300-.5 7-1.300V18c0 .7-2.800 2-7 2s-7-1.300-7-2z"/></g>
-<text x="30" y="18" font-family="Verdana, sans-serif" font-size="11" fill="#fff">Psycopg 3.3.9</text>
-</svg>
