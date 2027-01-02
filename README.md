@@ -1,14 +1,16 @@
+<div align="center">
+
+<img src="docs/marketdesk.svg" alt="MarketDesk logo" width="96">
+
 # MarketDesk Backend
 
-<img src="docs/marketdesk.svg" alt="MarketDesk logo" width="40" height="40">
+**The API for MarketDesk, a personal investing and stock research workspace.**
 
-**Version:** `v2.11.0`
+![Version v2.11.0](https://img.shields.io/badge/Version-v2.11.0-1fa968?style=for-the-badge)
 
+</div>
 
-
-The API for MarketDesk, a personal investing and stock research workspace.
-
-## Tech stack
+## 🧰 Tech stack
 
 **API**
 
@@ -38,6 +40,6 @@ The API for MarketDesk, a personal investing and stock research workspace.
 
 Tech logos from [Simple Icons](https://simpleicons.org/). Tools without a logo there have a plain symbol.
 
-## Guides
+## 📚 Guides
 
 - [Google Drive sync, backup and restore](docs/google-drive-sync.md)
