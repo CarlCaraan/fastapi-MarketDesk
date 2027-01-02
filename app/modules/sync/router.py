@@ -73,7 +73,7 @@ class Restore(Password):
 
 class SavedBackup(BaseModel):
     id: str
-    app: Literal['MarketDesk', 'MarketMind']
+    app: Literal['MarketDesk', 'MarketMind', 'copy']
     made: datetime
 
 

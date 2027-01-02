@@ -262,6 +262,45 @@ class DriveTests(unittest.TestCase):
         self.assertEqual(self.run_sync(409)['detail']['code'], 'password')
         self.call('PUT', '/password', {'password': 'a newer password'})
 
+    def test_a_new_password_reaches_the_other_device(self):
+        self.write({'watch/AMD': {}})
+        phone = Phone(self.drive)
+        self.connect()
+        self.run_sync()
+        phone.sync()
+        self.call('PUT', '/password', {'password': 'a newer password', 'start_new': True})
+        # The file of the phone still has the old password. The own file must get the new one all the same.
+        self.assertEqual(self.run_sync(409)['detail']['code'], 'password')
+        own = next(data for file, data in self.drive.folders[service.SYNC_FOLDER] if 'phone001' not in file.name)
+        files = sealed.unpack(sealed.decrypt(own, sealed.key_of(own, 'a newer password')))
+        self.assertIn('watch/AMD', json.loads(files['sync.json'])['records'])
+        count = self.drive.count
+        self.run_sync(409)
+        self.assertEqual(self.drive.count, count, 'Only once')
+
+        phone.key = sealed.key_of(own, 'a newer password')
+        phone.now['watch/TSLA'] = {}
+        phone.sync()
+        self.confirm()
+        self.assertIn('watch/TSLA', self.now())
+
+    def test_the_copy_from_before_a_sync_can_be_restored(self):
+        self.write({RENT: ALL[RENT]})
+        phone = Phone(self.drive)
+        self.connect()
+        self.run_sync()
+        phone.sync()
+        phone.now.pop(RENT)
+        phone.sync()
+        self.confirm()
+        self.assertEqual(self.now(), {})
+        found = self.call('GET', '/backups')
+        self.assertEqual([each['app'] for each in found], ['copy'])
+        self.call('POST', '/restore', {'id': found[0]['id'], 'password': PASSWORD})
+        self.assertEqual(self.now(), {RENT: ALL[RENT]})
+        body = {'id': 'copy/../../.env', 'password': PASSWORD}
+        self.assertEqual(self.call('POST', '/restore', body, 409)['detail']['code'], 'damaged')
+
     def test_backups_keep_the_newest_ten_and_restore(self):
         self.write(ALL, {records.picture_name(PICTURE): PICTURE})
         self.connect()

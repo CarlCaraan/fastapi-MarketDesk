@@ -6,6 +6,7 @@ from contextlib import suppress
 from datetime import UTC, datetime, timedelta
 from hashlib import sha256
 import json
+import os
 from pathlib import Path
 from threading import Lock
 from uuid import uuid4
@@ -17,10 +18,13 @@ from . import backup, google, records, sealed
 from .merge import merge_records
 
 FORMAT = 1
-SYNC_FOLDER = 'MarketMind Sync'
+# A test uses `MarketMind Dev Sync`, as MarketMind Dev does.
+SYNC_FOLDER = os.environ.get('MARKETDESK_SYNC_FOLDER', 'MarketMind Sync')
 BACKUP_FOLDER = 'MarketDesk Backups'
 PHONE_FOLDER = 'MarketMind Backups'
 ENDING = '.marketmind'
+COPY = 'copy/'
+COPY_TIME = 'before-%Y%m%dT%H%M%S%f'
 SYNC_START = 'MarketMind-Sync-'
 KEPT = 10
 # As in MarketMind.
@@ -184,11 +188,18 @@ def sync(choices: dict | None = None, confirm: str | None = None) -> dict:
             state = _row(db).state
         device, retired = state.get('device') or uuid4().hex[:8], state.get('retired', [])
         others, pictures = [], {}
-        for name, file in sorted(_newest_of_each(files).items()):
-            if name != device and name not in retired:
-                other, theirs = _read_sync_file(folder.download(file.id), key, name)
-                others.append(other)
-                pictures.update(theirs)
+        try:
+            for name, file in sorted(_newest_of_each(files).items()):
+                if name != device and name not in retired:
+                    other, theirs = _read_sync_file(folder.download(file.id), key, name)
+                    others.append(other)
+                    pictures.update(theirs)
+        except sealed.WrongPassword:
+            # After a new password here, the other device needs a file with it. Without one, both would wait forever.
+            if state.get('book'):
+                with database.get_engine().connect() as db:
+                    _share(folder, files, key, device, state['book'], records.read(db)[1], retired)
+            raise
 
         # A record that somebody changes meanwhile makes this transaction fail, so nothing is lost.
         with database.get_engine().connect().execution_options(isolation_level='REPEATABLE READ') as db, db.begin():
@@ -220,7 +231,7 @@ def _share(folder, files, key, device, book, pictures, retired):
     with database.get_engine().connect() as db:
         uploaded = _row(db).state.get('uploaded')
     if not own or uploaded != mark:
-        plain = sealed.pack({'sync.json': body.encode(), **{f'images/{name}': pictures[name] for name in needed}})
+        plain = sealed.pack({'sync.json': body.encode(), **{f'images/{name}': pictures[name] for name in needed & pictures.keys()}})
         folder.upload(f'{SYNC_START}{device}{ENDING}', sealed.encrypt(plain, key))
         for file in own:
             folder.delete(file.id)
@@ -249,7 +260,7 @@ def _keep_copy(db, key) -> None:
     """An encrypted copy of all records before a change or a restore. The newest 10 stay on this PC."""
     folder = safety_folder()
     folder.mkdir(exist_ok=True)
-    name = f'before-{datetime.now(UTC):%Y%m%dT%H%M%S%f}{ENDING}'
+    name = datetime.now(UTC).strftime(COPY_TIME) + ENDING
     (folder / name).write_bytes(sealed.encrypt(sealed.pack(backup.make(db)), key))
     for old in sorted(folder.glob(f'before-*{ENDING}'))[:-KEPT]:
         with suppress(OSError):
@@ -286,12 +297,24 @@ def _is_due(state, mark) -> bool:
 
 
 def list_backups() -> list[dict]:
-    """Backups of both apps, the newest first."""
+    """Backups of both apps in the Drive, and the copies on this PC from before a change. The newest first."""
     token, _ = _open()
     found = [(file, app) for app, name in (('MarketDesk', BACKUP_FOLDER), ('MarketMind', PHONE_FOLDER))
              for file in drive(token, name).list()]
-    return [{'id': file.id, 'app': app, 'made': file.made}
-            for file, app in sorted(found, key=lambda each: each[0].made, reverse=True)]
+    listed = [{'id': file.id, 'app': app, 'made': file.made} for file, app in found]
+    for file in safety_folder().glob(f'before-*{ENDING}'):
+        with suppress(ValueError):
+            made = datetime.strptime(file.name.removesuffix(ENDING), COPY_TIME).replace(tzinfo=UTC)
+            listed.append({'id': COPY + file.name, 'app': 'copy', 'made': made})
+    return sorted(listed, key=lambda each: each['made'], reverse=True)
+
+
+def _read_copy(name: str) -> bytes:
+    # Only a file of that folder, whatever the request says.
+    file = next((file for file in safety_folder().glob(f'before-*{ENDING}') if file.name == name), None)
+    if file is None:
+        raise sealed.NotAFile
+    return file.read_bytes()
 
 
 def restore(file_id: str, password: str) -> None:
@@ -301,7 +324,8 @@ def restore(file_id: str, password: str) -> None:
     """
     with _Working():
         token, key = _open()
-        file = drive(token, BACKUP_FOLDER).download(file_id)
+        copy = file_id.startswith(COPY)
+        file = _read_copy(file_id.removeprefix(COPY)) if copy else drive(token, BACKUP_FOLDER).download(file_id)
         saved, pictures = backup.read(sealed.unpack(sealed.decrypt(file, sealed.key_of(file, password))))
         with database.get_engine().connect().execution_options(isolation_level='REPEATABLE READ') as db, db.begin():
             now, _ = records.read(db)
